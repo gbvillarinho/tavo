@@ -1,0 +1,16 @@
+.DS_Store
+DerivedData/
+build/
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+*.p12
+*.pfx
+*.key
+# Synthetic, self-signed loopback identity used only by TLS tests (CN "Tavo test (synthetic, untrusted)").
+!TavoKit/Tests/TavoTestSupport/Resources/self-signed-identity.p12

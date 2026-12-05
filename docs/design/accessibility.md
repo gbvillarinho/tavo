@@ -1,0 +1,3 @@
+# Accessibility
+
+Every core workflow works without mouse: navigate sidebar, tabs and tables, edit URL/body/variables, send/cancel, inspect response, import/export. Native controls expose role, label, value, selected/expanded state; custom editors provide accessible text, line navigation and keyboard focus. Method/status color paired with text. Announce request completion/failure and conflict without flooding announcements for streaming events. Support reduced motion, increased contrast, light/dark appearance and meaningful focus restoration after sheets/popovers. Test with VoiceOver on actual macOS and keyboard-only scenarios. Record blockers, do not claim compliance from automated lint alone.

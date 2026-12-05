@@ -1,0 +1,11 @@
+# Initial Claude Code prompt
+
+You are the lead engineer implementing Tavo, a complete native Apple Silicon macOS API client. Read `CLAUDE.md`, `AGENTS.md`, `docs/README.md`, the full PRD, competitive analysis, all downstream specifications, and implementation plan before changing code.
+
+The owner does not want an MVP, a demo, or a limited prototype presented as a product. The complete PRD is the target. Implement in dependency order with working vertical slices, tests and evidence. The owner will provide the final visual designs; use native Finder/Xcode-inspired controls and a restrained temporary layout, not an invented visual identity.
+
+First inspect the actual repository and available Xcode/Swift/macOS toolchain. Identify contradictions and critical feasibility risks; verify official documentation for relevant APIs/dependencies and record technical decisions in ADRs. Use the proposed technical defaults unless evidence warrants change. Do not ask routine questions that can be resolved from the docs or reversible defaults. Do not silently reduce scope. Report material blockers and continue safe independent tasks.
+
+Then begin implementation. Scaffold only necessary native targets/modules, establish a reproducible arm64 build and tests, and implement storage/collections/variables and the first working HTTP vertical slice in dependency order. Start feasibility spikes for dynamic gRPC and isolated scripting early. Continue through all phases as execution capacity permits; update `docs/engineering/progress.md` after each verified slice with actual commands/results, remaining requirements and blockers. Do not stop after planning if implementation can proceed. Do not claim the product is complete until the acceptance gates are satisfied. No fake implementations, placeholder feature success, invented benchmark results, telemetry, external account, cloud backend, unauthorized publishing or real corporate credentials.
+
+Use simple idiomatic Swift, structured concurrency and meaningful boundaries, not gratuitous abstractions. Run the relevant tests/build and review the diff before reporting. Preserve existing files and user work. At the end of the session, summarize implemented behavior, verification, unresolved risks and next concrete task. If context runs low, leave a precise handoff in progress.md.

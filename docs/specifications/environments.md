@@ -1,0 +1,7 @@
+# Environments (VAR-02–05, VAR-08)
+
+Each collection may define any number of environments. No mandatory default names; optional templates Local, Development, Staging, Production. Active selection is local per collection/window, captured on Send, with None option. Display active name in toolbar and in each execution result. A user-marked sensitive environment can require confirmation for configured actions; never infer safety from name or HTTP method alone.
+
+Manager: list environments, editable ordered table (name, value, secret, local override, enabled, description), add/delete/duplicate, bulk paste, .env/JSON import with preview, search, and conflict resolution. Duplicate environment gets new IDs; secret values are not silently duplicated; offer explicit local copy. Delete checks references, shows effects, preserves recoverable state. Inline variable popover allows editing effective source without leaving request; missing variables offer creation in a selected scope. Local override toggle distinguishes shared value and machine-specific value. Secret flag migrates to Keychain only after successful write; warn if formerly shared value may remain in Git history and advise rotation. Never export secret values by default.
+
+Acceptance: switch in one action from open selector; edit without losing editor selection; duplicate with unique IDs; imported duplicate keys require explicit choice; missing secret on new Mac is clear; changing selection during execution cannot affect that execution.
