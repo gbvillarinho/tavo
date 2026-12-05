@@ -8,20 +8,24 @@ public struct CollectionManifest: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var name: String
     public var auth: Auth
+    /// Collection-wide variables, the lowest shared scope (below the selected environment).
+    public var variables: [VariableBinding]
 
-    public init(id: UUID = UUID(), name: String, auth: Auth = .none) {
+    public init(id: UUID = UUID(), name: String, auth: Auth = .none, variables: [VariableBinding] = []) {
         self.id = id
         self.name = name
         self.auth = auth
+        self.variables = variables
     }
 
-    private enum CodingKeys: String, CodingKey { case schemaVersion, id, name, auth }
+    private enum CodingKeys: String, CodingKey { case schemaVersion, id, name, auth, variables }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         auth = try c.decodeIfPresent(Auth.self, forKey: .auth) ?? .none
+        variables = try c.decodeIfPresent([VariableBinding].self, forKey: .variables) ?? []
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -30,6 +34,7 @@ public struct CollectionManifest: Codable, Hashable, Sendable, Identifiable {
         try c.encode(id, forKey: .id)
         try c.encode(name, forKey: .name)
         try c.encode(auth, forKey: .auth)
+        try c.encode(variables, forKey: .variables)
     }
 }
 

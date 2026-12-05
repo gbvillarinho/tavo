@@ -34,9 +34,18 @@ Illustrative request (IDs here are synthetic):
 }
 ```
 
-Implemented in schema v1 so far ([ADR 0002](adr/0002-collection-storage-format.md)):
-- the collection manifest (id, name, auth), the folder (id, name, order, auth) and the HTTP request shown above;
+Implemented in schema v1 so far ([ADR 0002](adr/0002-collection-storage-format.md), [ADR 0004](adr/0004-variables-secrets-and-local-state.md)):
+- the collection manifest (id, name, auth, variables), the folder (id, name, order, auth) and the HTTP request shown above;
+- the environment, `environments/<slug>.env.json`: id, name, order, confirmBeforeSending, variables;
+- the variable binding: id, name, enabled, description, and either `value` or `"secret": true` with no value (the binding id is the Keychain reference);
 - body `none` | `text` (with `contentType`); auth `inherit` | `none`.
+
+Private local files, in `~/Library/Application Support/Tavo/` (directory 0700, files 0600):
+- `local.json`: workspace entries with this Mac's id for each collection, manifest id, bookmark, path, active environment, overrides by binding id, and whether it is in the sidebar; plus global variables;
+- `session.json`: windows, tabs and drafts, never with typed credentials;
+- `Journal/`: records of multi-file operations in progress, holding paths and fingerprints only.
+
+Keychain items: service `Tavo`, account `<local collection id>/<binding id>` or `global/<binding id>`.
 
 Files are written by `JSONEncoder` (sorted keys, pretty-printed: two-space indent, `" : "` separators, trailing LF). UUIDs are written uppercase; either case is read. A file with keys Tavo doesn't know, or other union cases, opens read-only, or is reported, until its milestone; it is never rewritten.
 

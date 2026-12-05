@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Reading and writing one canonical collection file.
@@ -119,5 +120,26 @@ enum CollectionFile {
 extension POSIXError {
     init(_ code: Int32) {
         self.init(POSIXErrorCode(rawValue: code) ?? .EIO)
+    }
+}
+
+/// The SHA-256 of a file's bytes as Tavo last read or wrote them. Saves and multi-file operations
+/// compare it with the file on disk, so a change made elsewhere is never overwritten unseen.
+public struct Fingerprint: Hashable, Sendable, Codable, CustomStringConvertible {
+    public let digest: String
+
+    public init(_ data: Data) {
+        digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public init(digest: String) {
+        self.digest = digest
+    }
+
+    public var description: String { String(digest.prefix(12)) }
+
+    /// The fingerprint of the file at `url`, or `nil` if it can't be read.
+    public static func ofFile(at url: URL) -> Fingerprint? {
+        (try? Data(contentsOf: url)).map(Fingerprint.init)
     }
 }

@@ -10,6 +10,8 @@ public enum CollectionError: Error, Equatable, LocalizedError {
     case missing(path: String)
     case containsSensitiveValues([String])
     case unknownFolder(UUID)
+    case unknownItem(UUID)
+    case invalidMove(String)
     case writeFailed(path: String, reason: String)
 
     public var errorDescription: String? {
@@ -32,6 +34,10 @@ public enum CollectionError: Error, Equatable, LocalizedError {
             "These values may be credentials and would be written in plain text: \(names.joined(separator: ", "))."
         case .unknownFolder:
             "The destination folder is no longer part of the collection."
+        case .unknownItem:
+            "The item is no longer part of the collection."
+        case .invalidMove(let reason):
+            reason
         case .writeFailed(let path, let reason):
             "“\(path)” could not be saved: \(reason)"
         }
@@ -57,14 +63,24 @@ public enum Restriction: Hashable, Sendable, CustomStringConvertible {
 public struct CollectionIssue: Hashable, Sendable {
     public var path: String
     public var message: String
+
+    public init(path: String, message: String) {
+        self.path = path
+        self.message = message
+    }
 }
 
 public struct FolderEntry: Hashable, Sendable, Identifiable {
     public var manifest: FolderManifest
     public var parent: UUID?
+    /// Path of its `folder.json`.
     public var relativePath: String
     public var restriction: Restriction?
+    public var fingerprint: Fingerprint
     public var id: UUID { manifest.id }
+
+    /// Path of the folder's directory.
+    public var directoryPath: String { (relativePath as NSString).deletingLastPathComponent }
 }
 
 public struct RequestEntry: Hashable, Sendable, Identifiable {
@@ -72,12 +88,28 @@ public struct RequestEntry: Hashable, Sendable, Identifiable {
     public var parent: UUID?
     public var relativePath: String
     public var restriction: Restriction?
+    public var fingerprint: Fingerprint
     public var id: UUID { document.id }
 
     /// Sending ignores nothing: content this version doesn't understand blocks execution.
     public var canSend: Bool {
         if case .unsupportedContent = restriction { return false }
         return true
+    }
+}
+
+public struct EnvironmentEntry: Hashable, Sendable, Identifiable {
+    public var document: EnvironmentDocument
+    public var relativePath: String
+    public var restriction: Restriction?
+    public var fingerprint: Fingerprint
+    public var id: UUID { document.id }
+
+    public init(document: EnvironmentDocument, relativePath: String, restriction: Restriction? = nil, fingerprint: Fingerprint) {
+        self.document = document
+        self.relativePath = relativePath
+        self.restriction = restriction
+        self.fingerprint = fingerprint
     }
 }
 
@@ -105,10 +137,27 @@ public struct CollectionSnapshot: Hashable, Sendable {
     public var root: URL
     public var manifest: CollectionManifest
     public var manifestRestriction: Restriction?
+    public var manifestFingerprint: Fingerprint
     public var folders: [FolderEntry]
     public var requests: [RequestEntry]
+    /// In display order.
+    public var environments: [EnvironmentEntry]
     /// Files that were skipped or are restricted, with the reason.
     public var issues: [CollectionIssue]
+
+    public init(
+        root: URL, manifest: CollectionManifest, manifestRestriction: Restriction? = nil, manifestFingerprint: Fingerprint,
+        folders: [FolderEntry] = [], requests: [RequestEntry] = [], environments: [EnvironmentEntry] = [], issues: [CollectionIssue] = []
+    ) {
+        self.root = root
+        self.manifest = manifest
+        self.manifestRestriction = manifestRestriction
+        self.manifestFingerprint = manifestFingerprint
+        self.folders = folders
+        self.requests = requests
+        self.environments = environments
+        self.issues = issues
+    }
 
     /// Folders and requests directly inside `folder` (`nil` for the root), in display order.
     public func children(of folder: UUID?) -> [CollectionNode] {
@@ -120,39 +169,66 @@ public struct CollectionSnapshot: Hashable, Sendable {
     public func request(_ id: UUID) -> RequestEntry? {
         requests.first { $0.id == id }
     }
+
+    public func folder(_ id: UUID) -> FolderEntry? {
+        folders.first { $0.id == id }
+    }
+
+    public func environment(_ id: UUID) -> EnvironmentEntry? {
+        environments.first { $0.id == id }
+    }
+
+    /// `folder` itself and every folder nested in it.
+    public func folderAndDescendants(_ folder: UUID) -> Set<UUID> {
+        var result: Set<UUID> = [folder]
+        var frontier = [folder]
+        while let next = frontier.popLast() {
+            for child in folders where child.parent == next && result.insert(child.id).inserted {
+                frontier.append(child.id)
+            }
+        }
+        return result
+    }
 }
 
 /// Owns one collection directory: loads it and serializes every write to it.
 ///
-/// Saves compare the file with the bytes last read or written and refuse when they differ, then
-/// replace it atomically. That narrows, but cannot close, the window in which another program
-/// writing at the same moment would have its change replaced.
+/// Every write compares the file on disk with the fingerprint of the version the caller edited
+/// (by default the one this store last read or wrote) and refuses when they differ, then replaces it
+/// atomically. That narrows, but cannot close, the window in which another program writing at the
+/// same moment would have its change replaced.
 public actor CollectionStore {
     public nonisolated let root: URL
     public private(set) var snapshot: CollectionSnapshot
-    /// Bytes of each file as last read or written, keyed by relative path, to detect external edits.
-    private var knownContents: [String: Data]
+    /// Fingerprint of each file as last read or written, keyed by relative path.
+    var fingerprints: [String: Fingerprint]
+    /// Where multi-file operations record their intent. `nil` for read-only users such as the CLI.
+    let journalDirectory: URL?
+    /// Tests only: stop a multi-file operation after this many steps, as a crash would, leaving its journal.
+    var simulatedCrashAfterSteps: Int?
 
-    private static let manifestName = "collection.json"
-    private static let folderManifestName = "folder.json"
+    public static let manifestName = "collection.json"
+    static let folderManifestName = "folder.json"
     static let orderStep = 1024
 
-    private init(root: URL, snapshot: CollectionSnapshot, knownContents: [String: Data]) {
+    private init(root: URL, snapshot: CollectionSnapshot, fingerprints: [String: Fingerprint], journalDirectory: URL?) {
         self.root = root
         self.snapshot = snapshot
-        self.knownContents = knownContents
+        self.fingerprints = fingerprints
+        self.journalDirectory = journalDirectory
     }
 
     /// Opens an existing collection directory. Unreadable files are reported in `issues`; the rest loads.
-    public static func open(at url: URL) async throws -> CollectionStore {
+    /// Pass a journal directory to allow multi-file operations and recovery.
+    public static func open(at url: URL, journalDirectory: URL? = nil) async throws -> CollectionStore {
         let root = url.standardizedFileURL.resolvingSymlinksInPath()
         var loader = Loader(root: root)
         let snapshot = try loader.load()
-        return CollectionStore(root: root, snapshot: snapshot, knownContents: loader.contents)
+        return CollectionStore(root: root, snapshot: snapshot, fingerprints: loader.fingerprints, journalDirectory: journalDirectory)
     }
 
     /// Creates a collection at `url`, which must not exist yet. The directory appears complete or not at all.
-    public static func create(at url: URL, name: String, id: UUID = UUID()) async throws -> CollectionStore {
+    public static func create(at url: URL, name: String, id: UUID = UUID(), journalDirectory: URL? = nil) async throws -> CollectionStore {
         let fileManager = FileManager.default
         let target = url.standardizedFileURL
         let parent = target.deletingLastPathComponent()
@@ -172,15 +248,29 @@ public actor CollectionStore {
             if let error = error as? CollectionError { throw error }
             throw CollectionError.writeFailed(path: target.path, reason: error.localizedDescription)
         }
-        return try await open(at: target)
+        return try await open(at: target, journalDirectory: journalDirectory)
     }
 
+    /// Reads the directory again, after external changes. Files whose bytes still match what this store
+    /// last read or wrote (including its own writes) produce identical entries.
+    @discardableResult
+    public func reload() throws -> CollectionSnapshot {
+        var loader = Loader(root: root)
+        snapshot = try loader.load()
+        fingerprints = loader.fingerprints
+        return snapshot
+    }
+
+    // MARK: Single-file saves
+
     /// Saves a request. An existing request is replaced in place; a new one is added to `folder`
-    /// after its siblings. Values that look like credentials are refused unless explicitly allowed.
+    /// after its siblings. `basedOn` is the fingerprint of the version the caller edited; the save is
+    /// refused if the file no longer has it. Values that look like credentials are refused unless allowed.
     @discardableResult
     public func save(
         _ document: RequestDocument,
         in folder: UUID? = nil,
+        basedOn: Fingerprint? = nil,
         allowingSensitiveValues: Bool = false
     ) throws -> RequestEntry {
         if !allowingSensitiveValues {
@@ -188,40 +278,82 @@ public actor CollectionStore {
             if !names.isEmpty { throw CollectionError.containsSensitiveValues(names) }
         }
         if let index = snapshot.requests.firstIndex(where: { $0.id == document.id }) {
-            return try replace(at: index, with: document)
+            var entry = snapshot.requests[index]
+            var document = document
+            document.order = entry.document.order
+            entry.fingerprint = try replaceFile(entry.relativePath, with: try encodeForWriting(document, path: entry.relativePath),
+                                                restriction: entry.restriction, basedOn: basedOn)
+            entry.document = document
+            snapshot.requests[index] = entry
+            return entry
         }
         return try add(document, in: folder)
     }
 
-    private func replace(at index: Int, with document: RequestDocument) throws -> RequestEntry {
-        var entry = snapshot.requests[index]
-        let path = entry.relativePath
-        if let restriction = entry.restriction { throw CollectionError.readOnly(path: path, reason: restriction.description) }
+    /// Saves `collection.json` (name and collection variables).
+    @discardableResult
+    public func saveManifest(_ manifest: CollectionManifest, basedOn: Fingerprint? = nil, allowingSensitiveValues: Bool = false) throws -> Fingerprint {
+        if !allowingSensitiveValues {
+            let names = manifest.variables.sensitiveNames(comparedTo: snapshot.manifest.variables)
+            if !names.isEmpty { throw CollectionError.containsSensitiveValues(names) }
+        }
+        let path = Self.manifestName
+        snapshot.manifestFingerprint = try replaceFile(path, with: try encodeForWriting(manifest, path: path),
+                                                       restriction: snapshot.manifestRestriction, basedOn: basedOn)
+        snapshot.manifest = manifest
+        return snapshot.manifestFingerprint
+    }
 
-        let url = root.appendingPathComponent(path)
-        guard let current = try? Data(contentsOf: url) else { throw CollectionError.missing(path: path) }
-        guard current == knownContents[path] else { throw CollectionError.modifiedExternally(path: path) }
+    /// Saves an environment, creating `environments/<name>.env.json` for a new one (placed last).
+    @discardableResult
+    public func saveEnvironment(_ document: EnvironmentDocument, basedOn: Fingerprint? = nil, allowingSensitiveValues: Bool = false) throws -> EnvironmentEntry {
+        let existing = snapshot.environment(document.id)
+        if !allowingSensitiveValues {
+            let names = document.variables.sensitiveNames(comparedTo: existing?.document.variables ?? [])
+            if !names.isEmpty { throw CollectionError.containsSensitiveValues(names) }
+        }
+        if var entry = existing, let index = snapshot.environments.firstIndex(where: { $0.id == document.id }) {
+            var document = document
+            document.order = entry.document.order
+            entry.fingerprint = try replaceFile(entry.relativePath, with: try encodeForWriting(document, path: entry.relativePath),
+                                                restriction: entry.restriction, basedOn: basedOn)
+            entry.document = document
+            snapshot.environments[index] = entry
+            return entry
+        }
 
         var document = document
-        document.order = entry.document.order
-        let data = try encodeForWriting(document, path: path)
-        if data != current {
-            try commit(data, to: url, path: path, replacing: true)
+        document.order = (snapshot.environments.map(\.document.order).max() ?? 0) + Self.orderStep
+        let directory = root.appendingPathComponent(FileNaming.environmentsDirectory)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            throw CollectionError.writeFailed(path: FileNaming.environmentsDirectory, reason: error.localizedDescription)
         }
-        entry.document = document
-        snapshot.requests[index] = entry
+        let existingNames = Set((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
+        let path = "\(FileNaming.environmentsDirectory)/\(FileNaming.environmentFileName(for: document.name, id: document.id, existing: existingNames))"
+        let data = try encodeForWriting(document, path: path)
+        try commit(data, to: root.appendingPathComponent(path), path: path, replacing: false)
+        let entry = EnvironmentEntry(document: document, relativePath: path, restriction: nil, fingerprint: Fingerprint(data))
+        snapshot.environments.append(entry)
+        snapshot.environments.sort(by: Self.environmentOrder)
         return entry
     }
 
+    /// Renames a folder (its `folder.json`; the directory name is cosmetic and kept).
+    public func renameFolder(_ id: UUID, to name: String) throws {
+        guard let index = snapshot.folders.firstIndex(where: { $0.id == id }) else { throw CollectionError.unknownFolder(id) }
+        var entry = snapshot.folders[index]
+        var manifest = entry.manifest
+        manifest.name = name
+        entry.fingerprint = try replaceFile(entry.relativePath, with: try encodeForWriting(manifest, path: entry.relativePath),
+                                            restriction: entry.restriction, basedOn: nil)
+        entry.manifest = manifest
+        snapshot.folders[index] = entry
+    }
+
     private func add(_ document: RequestDocument, in folder: UUID?) throws -> RequestEntry {
-        var directoryPath = ""
-        if let folder {
-            guard let entry = snapshot.folders.first(where: { $0.id == folder }) else { throw CollectionError.unknownFolder(folder) }
-            if let restriction = entry.restriction {
-                throw CollectionError.readOnly(path: entry.relativePath, reason: restriction.description)
-            }
-            directoryPath = (entry.relativePath as NSString).deletingLastPathComponent
-        }
+        let directoryPath = try directoryPath(of: folder)
         let directory = directoryPath.isEmpty ? root : root.appendingPathComponent(directoryPath)
 
         var document = document
@@ -234,20 +366,44 @@ public actor CollectionStore {
         let path = directoryPath.isEmpty ? fileName : "\(directoryPath)/\(fileName)"
         try commit(data, to: directory.appendingPathComponent(fileName), path: path, replacing: false)
 
-        let entry = RequestEntry(document: document, parent: folder, relativePath: path, restriction: nil)
+        let entry = RequestEntry(document: document, parent: folder, relativePath: path, restriction: nil, fingerprint: Fingerprint(data))
         snapshot.requests.append(entry)
         return entry
     }
 
-    private func encodeForWriting(_ document: RequestDocument, path: String) throws -> Data {
+    /// The directory of `folder` relative to the root ("" for the root). The folder must be writable.
+    func directoryPath(of folder: UUID?) throws -> String {
+        guard let folder else { return "" }
+        guard let entry = snapshot.folder(folder) else { throw CollectionError.unknownFolder(folder) }
+        if let restriction = entry.restriction {
+            throw CollectionError.readOnly(path: entry.relativePath, reason: restriction.description)
+        }
+        return entry.directoryPath
+    }
+
+    /// Replaces one file after checking it still has the expected fingerprint.
+    private func replaceFile(_ path: String, with data: Data, restriction: Restriction?, basedOn: Fingerprint?) throws -> Fingerprint {
+        if let restriction { throw CollectionError.readOnly(path: path, reason: restriction.description) }
+        let url = root.appendingPathComponent(path)
+        guard let current = try? Data(contentsOf: url) else { throw CollectionError.missing(path: path) }
+        guard Fingerprint(current) == (basedOn ?? fingerprints[path]) else { throw CollectionError.modifiedExternally(path: path) }
+        if data != current {
+            try commit(data, to: url, path: path, replacing: true)
+        } else {
+            fingerprints[path] = Fingerprint(data)
+        }
+        return Fingerprint(data)
+    }
+
+    func encodeForWriting(_ value: some Encodable, path: String) throws -> Data {
         do {
-            return try CollectionFile.encode(document)
+            return try CollectionFile.encode(value)
         } catch {
             throw CollectionError.writeFailed(path: path, reason: error.localizedDescription)
         }
     }
 
-    private func commit(_ data: Data, to url: URL, path: String, replacing: Bool) throws {
+    func commit(_ data: Data, to url: URL, path: String, replacing: Bool) throws {
         do {
             try CollectionFile.write(data, to: url, replacing: replacing)
         } catch let error as POSIXError where error.code == .EEXIST {
@@ -257,25 +413,30 @@ public actor CollectionStore {
         }
         // Read back: if another writer replaced the file right after our rename, report it rather than claim success.
         guard (try? Data(contentsOf: url)) == data else {
-            knownContents[path] = nil
+            fingerprints[path] = nil
             throw CollectionError.modifiedExternally(path: path)
         }
-        knownContents[path] = data
+        fingerprints[path] = Fingerprint(data)
+    }
+
+    static func environmentOrder(_ a: EnvironmentEntry, _ b: EnvironmentEntry) -> Bool {
+        (a.document.order, a.document.name.lowercased(), a.id.uuidString) < (b.document.order, b.document.name.lowercased(), b.id.uuidString)
     }
 }
 
 /// Walks a collection directory once and builds its snapshot.
 private struct Loader {
     let root: URL
-    var contents: [String: Data] = [:]
+    var fingerprints: [String: Fingerprint] = [:]
     var folders: [FolderEntry] = []
     var requests: [RequestEntry] = []
+    var environments: [EnvironmentEntry] = []
     var issues: [CollectionIssue] = []
 
     init(root: URL) { self.root = root }
 
     mutating func load() throws -> CollectionSnapshot {
-        let manifestURL = root.appendingPathComponent("collection.json")
+        let manifestURL = root.appendingPathComponent(CollectionStore.manifestName)
         guard let data = try? Data(contentsOf: manifestURL) else {
             throw CollectionError.notACollection(path: root.path)
         }
@@ -289,17 +450,20 @@ private struct Loader {
             case .invalid(let reason): throw CollectionError.invalidFile(path: manifestURL.path, reason: reason)
             }
         }
-        contents["collection.json"] = data
+        fingerprints[CollectionStore.manifestName] = Fingerprint(data)
 
         try walk(root, relativePath: "", parent: nil)
+        loadEnvironments()
         markDuplicates()
 
         return CollectionSnapshot(
             root: root,
             manifest: manifest,
             manifestRestriction: unknownKeys.isEmpty ? nil : .unsupportedContent(unknownKeys),
+            manifestFingerprint: Fingerprint(data),
             folders: folders,
             requests: requests,
+            environments: environments.sorted(by: CollectionStore.environmentOrder),
             issues: issues.sorted { $0.path < $1.path }
         )
     }
@@ -315,6 +479,13 @@ private struct Loader {
             // Hidden entries, including temp files left by an interrupted save, are not part of the collection.
             // Opening is read-only: nothing here is deleted, since a matching name doesn't prove Tavo made it.
             if name.hasPrefix(".") { continue }
+            // Environments live here; a folder can't use the name.
+            if relativePath.isEmpty && name.lowercased() == FileNaming.environmentsDirectory {
+                if FileManager.default.fileExists(atPath: entry.appendingPathComponent(CollectionStore.folderManifestName).path) {
+                    issues.append(CollectionIssue(path: path, message: "“environments” is reserved for environment files, so this folder was not loaded. Rename the directory to load it."))
+                }
+                continue
+            }
             let values = try entry.resourceValues(forKeys: Set(keys))
 
             if values.isSymbolicLink == true {
@@ -332,7 +503,7 @@ private struct Loader {
             }
 
             if values.isDirectory == true {
-                let manifestURL = entry.appendingPathComponent("folder.json")
+                let manifestURL = entry.appendingPathComponent(CollectionStore.folderManifestName)
                 let manifestValues = try? manifestURL.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
                 guard manifestValues?.isRegularFile == true || manifestValues?.isSymbolicLink == true else { continue }
                 guard manifestValues?.isSymbolicLink != true else {
@@ -348,35 +519,64 @@ private struct Loader {
         }
     }
 
+    private mutating func loadEnvironments() {
+        let directory = root.appendingPathComponent(FileNaming.environmentsDirectory)
+        let values = try? directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values?.isDirectory == true || values?.isSymbolicLink == true else { return }
+        guard values?.isSymbolicLink != true else {
+            issues.append(CollectionIssue(path: FileNaming.environmentsDirectory, message: "The environments folder is a symbolic link; it was not loaded."))
+            return
+        }
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
+        for name in names where !name.hasPrefix(".") && name.hasSuffix(FileNaming.environmentSuffix) {
+            let url = directory.appendingPathComponent(name)
+            let path = "\(FileNaming.environmentsDirectory)/\(name)"
+            var restriction: Restriction?
+            if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+                guard url.resolvingSymlinksInPath().path.hasPrefix(root.path + "/") else {
+                    issues.append(CollectionIssue(path: path, message: "Symbolic link points outside the collection; it was not loaded."))
+                    continue
+                }
+                restriction = .symbolicLink
+            }
+            guard let (document, unknownKeys, fingerprint) = read(EnvironmentDocument.self, at: url, path: path) else { continue }
+            environments.append(EnvironmentEntry(
+                document: document, relativePath: path,
+                restriction: unknownKeys.isEmpty ? restriction : .unsupportedContent(unknownKeys), fingerprint: fingerprint
+            ))
+        }
+    }
+
     private mutating func loadFolder(at url: URL, path: String, parent: UUID?) -> UUID? {
-        guard let (manifest, unknownKeys) = read(FolderManifest.self, at: url, path: path) else { return nil }
+        guard let (manifest, unknownKeys, fingerprint) = read(FolderManifest.self, at: url, path: path) else { return nil }
         folders.append(FolderEntry(
             manifest: manifest, parent: parent, relativePath: path,
-            restriction: unknownKeys.isEmpty ? nil : .unsupportedContent(unknownKeys)
+            restriction: unknownKeys.isEmpty ? nil : .unsupportedContent(unknownKeys), fingerprint: fingerprint
         ))
         return manifest.id
     }
 
     private mutating func loadRequest(at url: URL, path: String, parent: UUID?, restriction: Restriction?) {
-        guard let (document, unknownKeys) = read(RequestDocument.self, at: url, path: path) else { return }
+        guard let (document, unknownKeys, fingerprint) = read(RequestDocument.self, at: url, path: path) else { return }
         requests.append(RequestEntry(
             document: document, parent: parent, relativePath: path,
-            restriction: unknownKeys.isEmpty ? restriction : .unsupportedContent(unknownKeys)
+            restriction: unknownKeys.isEmpty ? restriction : .unsupportedContent(unknownKeys), fingerprint: fingerprint
         ))
     }
 
-    private mutating func read<T: Codable>(_ type: T.Type, at url: URL, path: String) -> (T, [String])? {
+    private mutating func read<T: Codable>(_ type: T.Type, at url: URL, path: String) -> (T, [String], Fingerprint)? {
         guard let data = try? Data(contentsOf: url) else {
             issues.append(CollectionIssue(path: path, message: "The file could not be read."))
             return nil
         }
         do throws(CollectionFile.ReadError) {
             let result = try CollectionFile.decode(type, from: data)
-            contents[path] = data
+            let fingerprint = Fingerprint(data)
+            fingerprints[path] = fingerprint
             if !result.unknownKeys.isEmpty {
                 issues.append(CollectionIssue(path: path, message: "Read-only: \(Restriction.unsupportedContent(result.unknownKeys).description)"))
             }
-            return (result.value, result.unknownKeys)
+            return (result.value, result.unknownKeys, fingerprint)
         } catch {
             switch error {
             case .newerSchema(let version):
@@ -390,19 +590,17 @@ private struct Loader {
 
     /// Entries sharing an id are ambiguous targets for saving, so all of them become read-only.
     private mutating func markDuplicates() {
-        let requestCounts = Dictionary(grouping: requests.indices, by: { requests[$0].id })
-        for indices in requestCounts.values where indices.count > 1 {
-            for i in indices {
-                requests[i].restriction = requests[i].restriction ?? .duplicateID
-                issues.append(CollectionIssue(path: requests[i].relativePath, message: "Read-only: \(Restriction.duplicateID.description)"))
+        func mark<Entry>(_ entries: inout [Entry], id: (Entry) -> UUID, path: (Entry) -> String, restriction: WritableKeyPath<Entry, Restriction?>) {
+            let groups = Dictionary(grouping: entries.indices, by: { id(entries[$0]) })
+            for indices in groups.values where indices.count > 1 {
+                for i in indices {
+                    entries[i][keyPath: restriction] = entries[i][keyPath: restriction] ?? .duplicateID
+                    issues.append(CollectionIssue(path: path(entries[i]), message: "Read-only: \(Restriction.duplicateID.description)"))
+                }
             }
         }
-        let folderCounts = Dictionary(grouping: folders.indices, by: { folders[$0].id })
-        for indices in folderCounts.values where indices.count > 1 {
-            for i in indices {
-                folders[i].restriction = folders[i].restriction ?? .duplicateID
-                issues.append(CollectionIssue(path: folders[i].relativePath, message: "Read-only: \(Restriction.duplicateID.description)"))
-            }
-        }
+        mark(&requests, id: \.id, path: \.relativePath, restriction: \.restriction)
+        mark(&folders, id: \.id, path: \.relativePath, restriction: \.restriction)
+        mark(&environments, id: \.id, path: \.relativePath, restriction: \.restriction)
     }
 }

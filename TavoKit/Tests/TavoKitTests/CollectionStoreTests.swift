@@ -32,7 +32,10 @@ struct CollectionStoreTests {
                   },
                   "id" : "0B6F2C1E-3D8A-4E5B-9C7D-1A2B3C4D5E6F",
                   "name" : "Identity API",
-                  "schemaVersion" : 1
+                  "schemaVersion" : 1,
+                  "variables" : [
+
+                  ]
                 }
 
                 """)
@@ -405,7 +408,7 @@ struct CollectionStoreTests {
     }
 }
 
-private func write(_ contents: String, _ relativePath: String, in root: URL) throws {
+func write(_ contents: String, _ relativePath: String, in root: URL) throws {
     let url = root.appendingPathComponent(relativePath)
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try contents.write(to: url, atomically: false, encoding: .utf8)

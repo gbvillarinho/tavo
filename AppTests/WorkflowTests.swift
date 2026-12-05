@@ -5,7 +5,7 @@ import TavoTestSupport
 @testable import Tavo
 
 /// The first-launch journey and the rules around it, driven through the model the views use.
-/// "Relaunch" is a second `AppModel` reading the same defaults suite, as a new process would.
+/// "Relaunch" is a second `AppModel` reading the same support directory, as a new process would.
 @MainActor
 struct WorkflowTests {
     @Test func composeSendSaveRelaunchAndReopen() async throws {
@@ -13,7 +13,7 @@ struct WorkflowTests {
         let server = try await CaptureServer { _ in .text(#"{"users":[]}"#, headers: [("Content-Type", "application/json")]) }
         defer { server.stop() }
 
-        let model = AppModel(defaults: sandbox.defaults)
+        let model = sandbox.model()
         let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
         editor.draft.name = "Create user"
         editor.draft.http.method = "POST"
@@ -43,7 +43,7 @@ struct WorkflowTests {
         #expect(model.scratchItems.isEmpty)
         #expect(try sandbox.requestFiles(in: collection).map(\.lastPathComponent) == ["create-user.request.json"])
 
-        let relaunched = AppModel(defaults: sandbox.defaults)
+        let relaunched = sandbox.model()
         await relaunched.restoreWorkspace()
         let reopened = try #require(relaunched.collections.first)
         #expect(reopened.name == "Users API")
@@ -107,7 +107,7 @@ struct WorkflowTests {
 
     @Test func credentialsStayOutOfTheFileUnlessIncluded() async throws {
         let sandbox = try TestSandbox()
-        let model = AppModel(defaults: sandbox.defaults)
+        let model = sandbox.model()
         let collection = try #require(await model.createCollection(at: sandbox.directory.appending(path: "API")))
         let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
         editor.draft.name = "Me"
@@ -136,7 +136,7 @@ struct WorkflowTests {
 
     @Test func aRenameMadeWhileTheSaveIsPendingIsKept() async throws {
         let sandbox = try TestSandbox()
-        let model = AppModel(defaults: sandbox.defaults)
+        let model = sandbox.model()
         let collection = try #require(await model.createCollection(at: sandbox.directory.appending(path: "API")))
         let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
         editor.draft.name = "Me"
@@ -178,7 +178,7 @@ struct WorkflowTests {
         }
         defer { server.stop() }
         let sandbox = try TestSandbox()
-        let model = AppModel(defaults: sandbox.defaults)
+        let model = sandbox.model()
         let collection = try #require(await model.createCollection(at: sandbox.directory.appending(path: "API")))
         let scratch = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
         scratch.draft.name = "Slow"
@@ -198,7 +198,7 @@ struct WorkflowTests {
 
     @Test func aFileChangedOutsideTavoIsNeverOverwritten() async throws {
         let sandbox = try TestSandbox()
-        let model = AppModel(defaults: sandbox.defaults)
+        let model = sandbox.model()
         let collection = try #require(await model.createCollection(at: sandbox.directory.appending(path: "API")))
         let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
         editor.draft.name = "Health"
@@ -212,7 +212,7 @@ struct WorkflowTests {
         editor.draft.name = "Health check"
         await model.save(editor)
 
-        guard case .conflict(_, let pending) = editor.savePrompt else {
+        guard case .conflict(_, let pending, _) = editor.savePrompt else {
             Issue.record("Expected a conflict, got \(String(describing: editor.savePrompt))")
             return
         }
@@ -229,13 +229,13 @@ struct WorkflowTests {
 
     @Test func relaunchFollowsAMovedCollectionAndReportsADeletedOne() async throws {
         let sandbox = try TestSandbox()
-        let model = AppModel(defaults: sandbox.defaults)
+        let model = sandbox.model()
         _ = try #require(await model.createCollection(at: sandbox.directory.appending(path: "Moved")))
         _ = try #require(await model.createCollection(at: sandbox.directory.appending(path: "Deleted")))
         try FileManager.default.moveItem(at: sandbox.directory.appending(path: "Moved"), to: sandbox.directory.appending(path: "Renamed"))
         try FileManager.default.removeItem(at: sandbox.directory.appending(path: "Deleted"))
 
-        let relaunched = AppModel(defaults: sandbox.defaults)
+        let relaunched = sandbox.model()
         await relaunched.restoreWorkspace()
         try #require(relaunched.collections.count == 2)
         let moved = relaunched.collections[0]

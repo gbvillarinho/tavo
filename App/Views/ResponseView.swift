@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TavoKit
 
@@ -6,6 +7,16 @@ struct ResponseView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Response").font(.callout.weight(.semibold))
+                Spacer()
+                if editor.lastResult == nil && !editor.isRunning {
+                    Text("⌘ Return to send").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 38)
+            Hairline()
             if editor.isRunning {
                 HStack {
                     ProgressView().controlSize(.small)
@@ -13,19 +24,31 @@ struct ResponseView: View {
                     Button("Cancel") { editor.cancel() }
                 }
                 .padding()
-                Divider()
+                Hairline()
             }
-            if let execution = editor.lastExecution {
-                if let failure = execution.failure {
-                    FailureBanner(failure: failure, execution: execution)
-                    if let previous = editor.lastResponse {
-                        ExecutionDetail(execution: previous, label: "Previous response, received \(previous.startedAt.formatted(date: .omitted, time: .standard)), not from the last send")
+            if let result = editor.lastResult {
+                if let failure = result.execution.failure {
+                    FailureBanner(failure: failure, result: result)
+                    if let previous = editor.lastResponseResult {
+                        ExecutionDetail(result: previous, label: "Previous response, received \(previous.execution.startedAt.formatted(date: .omitted, time: .standard)), not from the last send")
                     }
                 } else {
-                    ExecutionDetail(execution: execution, label: editor.resultIsStale ? "The request was edited after this response was received." : nil)
+                    ExecutionDetail(result: result, label: editor.resultIsStale ? "The request was edited after this response was received." : nil)
                 }
             } else if !editor.isRunning {
-                ContentUnavailableView("No Response", systemImage: "paperplane", description: Text("Send the request to see the response."))
+                VStack(spacing: 6) {
+                    Image(systemName: "arrow.down.doc")
+                        .font(.system(size: 20, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text("No response yet")
+                        .font(.callout.weight(.medium))
+                    Text("Send a request to see its response here.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .accessibilityElement(children: .combine)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -45,29 +68,41 @@ struct ResponseView: View {
 
 private struct FailureBanner: View {
     let failure: HTTPFailure
-    let execution: HTTPExecution
+    let result: RequestEditor.Result
 
     var body: some View {
+        let execution = result.execution
+        let redact = result.resolution.redact
         VStack(alignment: .leading, spacing: 4) {
             Label(failure.title, systemImage: failure.category == .canceled ? "xmark.circle" : "exclamationmark.octagon")
                 .font(.headline)
                 .foregroundStyle(failure.category == .canceled ? Color.secondary : Color.red)
-            Text(failure.message).textSelection(.enabled)
-            Text("\(execution.request.method) \(execution.url?.absoluteString ?? execution.request.url) · \(execution.duration.formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow)))")
+            Text(redact(failure.message)).textSelection(.enabled)
+            Text("\(execution.request.method) \(redact(execution.url?.absoluteString ?? execution.request.url)) · \(environmentLabel(result.environment)) · \(execution.duration.formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow)))")
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-        Divider()
+        Hairline()
     }
 }
 
+/// "Environment: Staging" or "No environment", for what a send used.
+func environmentLabel(_ name: String?) -> String {
+    name.map { "Environment: \($0)" } ?? "No environment"
+}
+
 private struct ExecutionDetail: View {
-    let execution: HTTPExecution
+    let result: RequestEditor.Result
     let label: String?
     @State private var tab = Tab.body
+    @State private var copied = false
+    @State private var copyError = false
+    @State private var wrap = false
+
+    private var execution: HTTPExecution { result.execution }
 
     enum Tab: String, CaseIterable {
         case body = "Body", headers = "Headers", timeline = "Timeline"
@@ -76,11 +111,27 @@ private struct ExecutionDetail: View {
     var body: some View {
         if let response = execution.response {
             VStack(alignment: .leading, spacing: 8) {
-                StatusLine(execution: execution, response: response)
+                HStack {
+                    StatusLine(execution: execution, response: response, environment: result.environment)
+                    Spacer(minLength: 8)
+                    if tab == .body && response.bodyAvailable {
+                        Toggle("Wrap Lines", isOn: $wrap)
+                            .toggleStyle(.button)
+                            .help("Wrap response body lines")
+                        Button(copied ? "Copied" : "Copy Response", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                            Task { await copyResponse(response.body) }
+                        }
+                        .disabled(response.body.isEmpty)
+                        .help("Copy the received response body as UTF-8 text")
+                    }
+                }
+                if copyError {
+                    Text("The response could not be copied as UTF-8 text.").font(.caption).foregroundStyle(.secondary)
+                }
                 if let label {
                     Label(label, systemImage: "clock.arrow.circlepath").font(.callout).foregroundStyle(.orange)
                 }
-                ForEach(execution.warnings, id: \.self) { warning in
+                ForEach((result.resolution.warnings + execution.warnings).map(result.resolution.redact), id: \.self) { warning in
                     Label(warning, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
                 }
                 Picker("Response section", selection: $tab) {
@@ -91,19 +142,33 @@ private struct ExecutionDetail: View {
                 .fixedSize()
 
                 switch tab {
-                case .body: BodyView(response: response, executionID: execution.id)
-                case .headers: HeadersView(execution: execution, response: response).id(execution.id)
-                case .timeline: TimelineView(execution: execution)
+                case .body: BodyView(response: response, executionID: execution.id, wrap: wrap)
+                case .headers: HeadersView(result: result, response: response).id(execution.id)
+                case .timeline: TimelineView(result: result)
                 }
             }
             .padding()
+            .onChange(of: execution.id) { copied = false; copyError = false }
         }
+    }
+
+    private func copyResponse(_ body: Data) async {
+        let text = await Self.decode(body)
+        guard let text else { copyError = true; copied = false; return }
+        NSPasteboard.general.clearContents()
+        copied = NSPasteboard.general.setString(text, forType: .string)
+        copyError = !copied
+    }
+
+    @concurrent private static func decode(_ body: Data) async -> String? {
+        String(data: body, encoding: .utf8)
     }
 }
 
 private struct StatusLine: View {
     let execution: HTTPExecution
     let response: HTTPResponse
+    let environment: String?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -116,8 +181,9 @@ private struct StatusLine: View {
             if let protocolName = execution.metrics?.protocolName {
                 Text(protocolName).foregroundStyle(.secondary)
             }
+            Text(environmentLabel(environment)).foregroundStyle(.secondary)
         }
-        .font(.callout.monospacedDigit())
+        .font(.callout.monospaced())
         .accessibilityElement(children: .combine)
     }
 
@@ -135,6 +201,7 @@ private struct StatusLine: View {
 private struct BodyView: View {
     let response: HTTPResponse
     let executionID: UUID
+    let wrap: Bool
     @State private var pretty = true
     @State private var preview: BodyPreview?
 
@@ -160,7 +227,7 @@ private struct BodyView: View {
                     }
                 }
                 .font(.callout)
-                TextViewer(text: preview?.text ?? "")
+                TextViewer(text: preview?.text ?? "", tokens: preview?.tokens ?? [], wrap: wrap)
             }
         }
         .task(id: "\(executionID)-\(pretty)") {
@@ -175,6 +242,7 @@ nonisolated struct BodyPreview {
 
     let text: String
     let note: String?
+    var tokens: [JSONToken] = []
 
     @concurrent
     static func make(body: Data, pretty: Bool) async -> BodyPreview {
@@ -187,25 +255,29 @@ nonisolated struct BodyPreview {
             return BodyPreview(text: "", note: "The body is not UTF-8 text (\(body.count) bytes); it can't be shown here yet.")
         }
         if pretty, let formatted = JSONFormatter.prettyPrinted(body) {
-            return BodyPreview(text: formatted, note: nil)
+            return BodyPreview(text: formatted, note: nil, tokens: JSONToken.scan(formatted))
         }
         return BodyPreview(text: text, note: pretty ? "Not JSON; shown as received." : nil)
     }
 }
 
 private struct HeadersView: View {
-    let execution: HTTPExecution
+    let result: RequestEditor.Result
     let response: HTTPResponse
+
+    private var execution: HTTPExecution { result.execution }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HeaderTable(title: "Response headers", fields: response.headers)
-                Text("URLSession combines repeated header fields into one and does not preserve their order.")
+                Text("URLSession combines repeated header fields into one and does not preserve their order. Responses are shown as received: a server can return secret values, and Tavo does not hide them there.")
                     .font(.caption).foregroundStyle(.secondary)
+                // What was sent can hold secret values from variables: they are redacted, not just hidden.
                 HeaderTable(
                     title: "Request headers sent",
-                    fields: execution.metrics?.sentHeaders ?? execution.configuredHeaders
+                    fields: (execution.metrics?.sentHeaders ?? execution.configuredHeaders)
+                        .map { HeaderField(name: $0.name, value: result.resolution.redact($0.value)) }
                 )
                 Text(execution.metrics == nil
                      ? "As configured; URLSession did not report what it sent."
@@ -266,15 +338,19 @@ extension HeaderField {
 }
 
 private struct TimelineView: View {
-    let execution: HTTPExecution
+    let result: RequestEditor.Result
+
+    private var execution: HTTPExecution { result.execution }
 
     var body: some View {
+        let redact = result.resolution.redact
         ScrollView {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 row("Started", execution.startedAt.formatted(date: .abbreviated, time: .standard))
-                row("URL", execution.url?.absoluteString)
+                row("Environment", result.environment ?? "None")
+                row("URL", execution.url.map { redact($0.absoluteString) })
                 ForEach(Array(execution.redirects.enumerated()), id: \.offset) { index, redirect in
-                    row("Redirect \(index + 1)", "\(redirect.statusCode) → \(redirect.method ?? "") \(redirect.to?.absoluteString ?? "")"
+                    row("Redirect \(index + 1)", "\(redirect.statusCode) → \(redirect.method ?? "") \(redact(redirect.to?.absoluteString ?? ""))"
                         + (redirect.removedHeaders.isEmpty ? "" : " (removed \(redirect.removedHeaders.joined(separator: ", ")))"))
                 }
                 row("Remote address", execution.metrics?.remoteAddress)

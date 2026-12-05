@@ -10,23 +10,35 @@ extension HTTPRequest {
             .contains { name.contains($0) }
     }
 
-    /// Labels of rows (enabled or not) whose name looks sensitive and whose value is not empty,
+    /// Whether a value in a credential-like row is a credential typed in literally. A value built from
+    /// variables, such as `Bearer {{token}}`, is not: around its references there is at most a scheme word.
+    public static func holdsLiteralCredential(_ value: String) -> Bool {
+        let parts = Template.parts(of: value)
+        guard parts.contains(where: { if case .text = $0 { false } else { true } }) else { return !value.isEmpty }
+        let literal = parts.map { if case .text(let text) = $0 { text } else { " " } }.joined()
+            .trimmingCharacters(in: .whitespaces)
+        return !(literal.isEmpty || (literal.count <= 12 && literal.allSatisfy(\.isLetter)))
+    }
+
+    /// Labels of rows (enabled or not) whose name looks sensitive and whose value is a literal credential,
     /// for example `Authorization (header)`.
     public var sensitiveFieldNames: [String] {
         let rows = headers.map { ($0, "header") } + query.map { ($0, "query parameter") }
         var seen = Set<String>()
         return rows.compactMap { row, kind in
-            guard !row.value.isEmpty, Self.isSensitiveName(row.name) else { return nil }
+            guard Self.isSensitiveName(row.name), Self.holdsLiteralCredential(row.value) else { return nil }
             let label = "\(row.name) (\(kind))"
             return seen.insert(label).inserted ? label : nil
         }
     }
 
-    /// The same request with the values of sensitive rows emptied; names and order are kept.
+    /// The same request with literal credentials in sensitive rows emptied; names, order and values
+    /// built from variables are kept.
     public func removingSensitiveValues() -> HTTPRequest {
         var copy = self
-        for i in copy.headers.indices where Self.isSensitiveName(copy.headers[i].name) { copy.headers[i].value = "" }
-        for i in copy.query.indices where Self.isSensitiveName(copy.query[i].name) { copy.query[i].value = "" }
+        func literal(_ row: KeyValue) -> Bool { Self.isSensitiveName(row.name) && Self.holdsLiteralCredential(row.value) }
+        for i in copy.headers.indices where literal(copy.headers[i]) { copy.headers[i].value = "" }
+        for i in copy.query.indices where literal(copy.query[i]) { copy.query[i].value = "" }
         return copy
     }
 }

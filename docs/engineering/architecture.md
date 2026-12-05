@@ -7,8 +7,18 @@ Confirmed: native Apple Silicon macOS, English UI, local-first, no telemetry. Pr
 - `TavoKit/` is one local SwiftPM package. It holds library `TavoKit` (model, storage and HTTP execution; Foundation only; no UI), the `tavo` CLI (target `TavoCLI`, sharing the same loader and executor), and `TavoTestSupport` (loopback capture server, temporary directories, a synthetic TLS identity).
 - `Tavo.xcodeproj` holds the app target (`App/`, main-actor default isolation) and the hosted `AppTests/`. Xcode isn't installed yet, so the project is unverified.
 - The boundaries below are namespaces inside `TavoKit` until a dependency, security or build boundary justifies a target. Expected first splits: gRPC/NIO and the script XPC helper.
-- The app keeps state in two `@Observable` types. `AppModel` holds workspace collections as bookmarks in `UserDefaults`, scratch requests and editors. `RequestEditor` holds the draft, the saved version and executions.
-- `CollectionStore` is an actor, one per collection root.
+- The app keeps state in three `@Observable` types:
+  - `AppModel` holds the workspace collections (with this Mac's identity for each), scratch requests, editors, global variables and the window sessions. It is split into extension files by concern: variables, watching, session, operations.
+  - `RequestEditor` holds the draft, the saved version with its base fingerprint, the file state and the results of executions.
+  - `WindowSession` holds one window's tabs, its selection, its recently closed tabs and its inspector.
+- `CollectionStore` is an actor, one per collection root. It carries fingerprints, environments, multi-file operations with a journal, and recovery.
+- Milestone 2 added, all in `TavoKit` ([ADR 0004](adr/0004-variables-secrets-and-local-state.md), [ADR 0005](adr/0005-watching-recovery-and-sessions.md)):
+  - `Variables/`: the resolver, shared by previews, Send and `tavo send`;
+  - `SecretStore`: four closures over the login keychain;
+  - `LocalStorage`: `local.json` and `session.json` in Application Support, owner-only;
+  - `DirectoryWatcher`: FSEvents to `AsyncStream`.
+
+  Execution is unchanged: the resolver produces an ordinary `HTTPRequest`, and `HTTPExecutor` sends it.
 
 ## Boundaries (proposed)
 

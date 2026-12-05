@@ -1,15 +1,17 @@
 import SwiftUI
 import TavoKit
 
-/// Saving a scratch request: choose a name and a collection (or create one).
+/// Saving a scratch request: choose a name, a collection (or create one) and a folder.
 struct SaveRequestSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let editor: RequestEditor
-    @Binding var selection: SidebarItem?
+    let session: WindowSession
 
     @State private var name = ""
     @State private var destination: UUID?
+    @State private var folder: UUID?
+    @State private var creatingCollection = false
 
     private var available: [WorkspaceCollection] { model.collections.filter { $0.store != nil } }
 
@@ -22,12 +24,22 @@ struct SaveRequestSheet: View {
                     ForEach(available) { Text($0.name).tag(Optional($0.id)) }
                 }
                 Button("New Collection…") {
-                    Task {
-                        if let created = await model.presentNewCollectionPanel() { destination = created.id }
+                    creatingCollection = true
+                }
+            }
+            if let snapshot = destination.flatMap(model.collection)?.snapshot, !snapshot.folders.isEmpty {
+                Picker("Folder", selection: $folder) {
+                    Text("Top level").tag(UUID?.none)
+                    ForEach(snapshot.folders.sorted { $0.directoryPath < $1.directoryPath }) { folder in
+                        Text(folder.directoryPath).tag(Optional(folder.id))
                     }
                 }
             }
         }
+        .sheet(isPresented: $creatingCollection) {
+            NewCollectionSheet { destination = $0.id }
+        }
+        .onChange(of: destination) { folder = nil }
         .formStyle(.grouped)
         .frame(width: 460)
         .toolbar {
@@ -41,7 +53,7 @@ struct SaveRequestSheet: View {
         }
         .onAppear {
             name = editor.draft.name == "Untitled Request" ? suggestedName : editor.draft.name
-            destination = destination ?? available.first?.id
+            destination = destination ?? editor.variableCollection ?? available.first?.id
         }
     }
 
@@ -58,9 +70,7 @@ struct SaveRequestSheet: View {
         editor.draft.name = document.name
         dismiss()
         Task {
-            if let item = await model.commit(PendingSave(document: document, collection: destination, folder: nil), from: editor) {
-                selection = item
-            }
+            await model.commit(PendingSave(document: document, collection: destination, folder: folder), from: editor)
         }
     }
 }

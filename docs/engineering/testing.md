@@ -11,4 +11,13 @@ cd TavoKit && swift test -Xswiftc -F -Xswiftc $D/Frameworks -Xlinker -rpath -Xli
 
 `AppTests/` is the hosted Swift Testing target of `Tavo.xcodeproj`. Its ATS tests run only inside Tavo.app. UI tests (XCUITest) and performance measurements need Xcode.
 
+Since M2:
+- **App tests:** use `TestSandbox.model()`, which gives a private support directory and an in-memory Keychain (`InMemorySecrets`, which can be made to fail), so tests never touch the user's Keychain or settings.
+- **CLI tests:** set `TAVO_SUPPORT_DIRECTORY` per run.
+- **Real login-keychain tests** (`KeychainIntegrationTests`, unique service per test) run only with `TAVO_KEYCHAIN_TESTS=1`, since they need a GUI login session; run them separately:
+
+  ```sh
+  TAVO_KEYCHAIN_TESTS=1 swift test --filter KeychainIntegrationTests <flags>
+  ```
+
 Maintain requirement traceability with PRD IDs, test IDs, commands and status in progress file or generated report. Use a named arm64 test machine, OS and Xcode version; run core tests and app build on each relevant change. Run full suite and manual privacy/accessibility/performance checks before distribution. Regression tests for every confirmed data loss/security issue. CI can run on local Mac or approved macOS runner; no new hosted dependency by default. Report unrun tests as unverified, never pass by omission.

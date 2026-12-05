@@ -4,7 +4,7 @@ import TavoKit
 
 /// What the sidebar can select. Requests are keyed by workspace collection, because copied
 /// collections share request ids.
-enum SidebarItem: Hashable {
+enum SidebarItem: Hashable, Codable {
     case scratch(UUID)
     case request(collection: UUID, request: UUID)
 }
@@ -12,7 +12,8 @@ enum SidebarItem: Hashable {
 enum SavePrompt: Identifiable {
     /// Credential-like values were refused; `pending` is retried with the user's choice.
     case sensitive(names: [String], pending: PendingSave)
-    case conflict(message: String, pending: PendingSave)
+    /// The file changed (or disappeared) since this editor loaded it; `canReplace` when it still exists.
+    case conflict(message: String, pending: PendingSave, canReplace: Bool)
     case failed(String)
 
     var id: String {
@@ -22,6 +23,13 @@ enum SavePrompt: Identifiable {
         case .failed(let message): message
         }
     }
+}
+
+/// Text selected in a field, to become a variable; `replace` puts the reference in its place.
+struct CreateVariableRequest: Identifiable {
+    let id = UUID()
+    let value: String
+    let replace: (String) -> Void
 }
 
 struct PendingSave {
@@ -49,18 +57,55 @@ final class RequestEditor: Identifiable {
         case finished
     }
 
+    /// How the file this editor was loaded from compares with the disk.
+    enum FileState: Equatable {
+        case current
+        /// Changed outside Tavo while this editor has unsaved changes.
+        case changedOnDisk
+        case deleted
+        /// Present but can't be read right now (for example, mid-way through a Git checkout).
+        case unreadable(String)
+    }
+
+    /// One Send and the context it was made in. `resolution` is the frozen snapshot: the request as
+    /// sent, its masked display copy, and the secrets to redact from what Tavo shows about it.
+    struct Result {
+        let execution: HTTPExecution
+        /// The draft as it was when Send was pressed, before variables were substituted.
+        let draft: HTTPRequest
+        let resolution: RequestResolution
+        /// The environment in effect, or `nil` for none.
+        let environment: String?
+    }
+
     private(set) var item: SidebarItem
     var draft: RequestDocument
     /// The version on disk; `nil` for a scratch request.
     private(set) var saved: RequestDocument?
+    /// The file `saved` was read from, at that moment. Saves are refused if the file no longer matches it.
+    private(set) var base: Fingerprint?
+    var relativePath: String?
     /// Why the file can't be written (and maybe not sent); shown above the editor.
     private(set) var restriction: Restriction?
+    var fileState = FileState.current
+    /// "Keep Mine" was chosen for the current external change: the banner is hidden until the next one.
+    var keepsMineOverDisk = false
+    /// Credential values typed into this draft that were not kept when Tavo last quit.
+    var droppedCredentials: [String] = []
+    /// For a scratch request, the collection whose variables and environment it uses.
+    var variableCollection: UUID?
 
     private(set) var phase = Phase.idle
-    /// The most recent execution, whatever its outcome.
-    private(set) var lastExecution: HTTPExecution?
-    /// The most recent execution that produced a response. Shown, labelled as previous, when a later one fails.
-    private(set) var lastResponse: HTTPExecution?
+    /// The most recent send, whatever its outcome.
+    private(set) var lastResult: Result?
+    /// The most recent send that produced a response. Shown, labelled as previous, when a later one fails.
+    private(set) var lastResponseResult: Result?
+    /// Why the last Send was not made; cleared by the next one.
+    var sendProblems: [VariableProblem] = []
+    /// The environment asking for confirmation before this request is sent.
+    var confirmingSendIn: String?
+    /// "Create Variable from Selection…" in progress.
+    var creatingVariable: CreateVariableRequest?
 
     var savePrompt: SavePrompt?
     var isPresentingSaveSheet = false
@@ -69,20 +114,34 @@ final class RequestEditor: Identifiable {
     private let executor: HTTPExecutor
 
     var id: SidebarItem { item }
+    var lastExecution: HTTPExecution? { lastResult?.execution }
+    var lastResponse: HTTPExecution? { lastResponseResult?.execution }
 
-    init(item: SidebarItem, document: RequestDocument, saved: RequestDocument?, restriction: Restriction?, executor: HTTPExecutor = HTTPExecutor()) {
+    init(item: SidebarItem, document: RequestDocument, saved: RequestDocument?, restriction: Restriction?, base: Fingerprint? = nil,
+         relativePath: String? = nil, executor: HTTPExecutor = HTTPExecutor()) {
         self.item = item
         self.draft = document
         self.saved = saved
         self.restriction = restriction
+        self.base = base
+        self.relativePath = relativePath
         self.executor = executor
     }
 
-    var isScratch: Bool { saved == nil }
+    convenience init(item: SidebarItem, entry: RequestEntry) {
+        self.init(item: item, document: entry.document, saved: entry.document, restriction: entry.restriction,
+                  base: entry.fingerprint, relativePath: entry.relativePath)
+    }
 
-    /// Scratch requests count as unsaved once they contain anything.
+    var isScratch: Bool {
+        if case .scratch = item { return true }
+        return false
+    }
+
+    /// Scratch requests count as unsaved once they contain anything. A collection request with no
+    /// known saved version (its file is gone, or changed while Tavo was closed) is always unsaved.
     var hasUnsavedChanges: Bool {
-        guard let saved else { return draft.http != HTTPRequest() }
+        guard let saved else { return isScratch ? draft.http != HTTPRequest() : true }
         return draft != saved
     }
 
@@ -95,33 +154,82 @@ final class RequestEditor: Identifiable {
 
     /// The result was produced by a request that differs from the current draft.
     var resultIsStale: Bool {
-        guard let request = lastExecution?.request else { return false }
-        return request != draft.http
+        guard let sent = lastResult?.draft else { return false }
+        return sent != draft.http
     }
 
-    /// Sends a snapshot of the draft; later edits don't affect the request in flight.
+    /// Sends a snapshot of the draft, resolved in `context`; later edits and environment changes don't
+    /// affect the request in flight. Dynamic values are generated now, once. Secret values are read off
+    /// the main actor (the Keychain may block), and the send is abandoned if one can't be read.
     @discardableResult
-    func send() -> Task<Void, Never>? {
+    func send(context: VariableContext = VariableContext(definitions: []),
+              secrets: @escaping @Sendable (SecretRef) -> SecretLookup = { _ in .missing }) -> Task<Void, Never>? {
         guard canSend else { return nil }
         let snapshot = draft.http
+        var context = context
+        context.dynamic = DynamicValues()
         phase = .running
+        sendProblems = []
         let task = Task { [executor] in
-            let execution = await executor.execute(snapshot)
-            finish(execution)
+            let resolution = await Self.resolve(snapshot, in: context, secrets: secrets)
+            guard resolution.canSend else {
+                sendProblems = resolution.problems
+                phase = lastResult == nil ? .idle : .finished
+                self.task = nil
+                return
+            }
+            let execution = await executor.execute(resolution.request)
+            finish(Result(execution: execution, draft: snapshot, resolution: resolution, environment: context.environment?.name))
         }
         self.task = task
         return task
+    }
+
+    @concurrent
+    nonisolated private static func resolve(_ request: HTTPRequest, in context: VariableContext,
+                                            secrets: @Sendable (SecretRef) -> SecretLookup) async -> RequestResolution {
+        context.resolve(request, secrets: secrets)
     }
 
     func cancel() {
         task?.cancel()
     }
 
-    private func finish(_ execution: HTTPExecution) {
-        lastExecution = execution
-        if execution.response != nil { lastResponse = execution }
+    private func finish(_ result: Result) {
+        lastResult = result
+        if result.execution.response != nil { lastResponseResult = result }
         phase = .finished
         task = nil
+    }
+
+    // MARK: File
+
+    /// Takes the version on disk, discarding the draft (the caller makes sure that is wanted).
+    func adopt(_ entry: RequestEntry) {
+        saved = entry.document
+        draft = entry.document
+        rebase(on: entry)
+    }
+
+    /// The file changed only in ways the draft doesn't conflict with (its position, or a rename made
+    /// from the sidebar): take those fields and keep the rest of the draft.
+    func rebase(on entry: RequestEntry) {
+        if let saved, draft.name == saved.name { draft.name = entry.document.name }
+        draft.order = entry.document.order
+        saved = entry.document
+        base = entry.fingerprint
+        relativePath = entry.relativePath
+        restriction = entry.restriction
+        fileState = .current
+        keepsMineOverDisk = false
+    }
+
+    /// Whether `entry` differs from the saved version only in name and position.
+    func differsOnlyInPlacement(_ entry: RequestEntry) -> Bool {
+        guard var saved else { return false }
+        saved.name = entry.document.name
+        saved.order = entry.document.order
+        return saved == entry.document
     }
 
     /// Binds the editor to the file it was saved to. The rest of the draft is kept: it may hold values
@@ -135,6 +243,18 @@ final class RequestEditor: Identifiable {
         if draft.name == submittedName { draft.name = entry.document.name }
         draft.order = entry.document.order
         restriction = entry.restriction
+        base = entry.fingerprint
+        relativePath = entry.relativePath
+        fileState = .current
+        keepsMineOverDisk = false
+        variableCollection = nil
+    }
+
+    /// A draft restored from the last session whose file changed (or vanished) while Tavo was closed:
+    /// the version it was based on is unknown, so it is shown as conflicting with the disk.
+    func restoreAsConflicting(_ state: FileState) {
+        saved = nil
+        fileState = state
     }
 
     // MARK: URL field

@@ -1,37 +1,271 @@
 import SwiftUI
 import TavoKit
 
-/// Temporary native layout (sidebar + editor + response) until the owner's designs arrive.
+/// One window. Temporary native layout (sidebar, tabs, editor, response, Variables inspector) until the
+/// owner's designs arrive. It waits for the workspace and last session to be restored, then takes over
+/// one of the last session's windows or starts with a scratch request.
 struct ContentView: View {
     @Environment(AppModel.self) private var model
-    @State private var selection: SidebarItem?
+    @Environment(\.openWindow) private var openWindow
+    let windowID: UUID
+    @State private var session: WindowSession?
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
-            SidebarView(selection: $selection)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240)
-        } detail: {
-            if let item = selection, let editor = model.editor(for: item) {
-                RequestEditorView(editor: editor, selection: $selection)
-                    .id(item)
-                    .focusedSceneValue(\.activeEditor, editor)
+        Group {
+            if let session {
+                WindowContent(session: session)
             } else {
-                ContentUnavailableView(
-                    "No Request Selected",
-                    systemImage: "arrow.left.arrow.right",
-                    description: Text("Choose a request in the sidebar, or press ⌘N for a new one.")
-                )
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .focusedSceneValue(\.sidebarSelection, $selection)
-        .onAppear {
-            if selection == nil { selection = model.scratchItems.first }
+        .task(id: model.isRestored) {
+            guard model.isRestored, session == nil else { return }
+            session = model.session(for: windowID)
+            for id in model.takePendingWindowIDs() { openWindow(value: id) }
         }
+        .onDisappear { model.windowClosed(windowID) }
         .alert("Tavo", isPresented: Binding(get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } })) {
             Button("OK") { model.alertMessage = nil }
         } message: {
             Text(model.alertMessage ?? "")
+        }
+        .confirmationDialog("This collection is already in Tavo.", isPresented: Binding(get: { model.collectionPrompt != nil }, set: { if !$0 { model.collectionPrompt = nil } }),
+                            presenting: model.collectionPrompt) { prompt in
+            if prompt.canRelink {
+                Button("Use This Folder") { Task { await model.addCollection(at: prompt.url, identity: .relink) } }
+                    .keyboardShortcut(.defaultAction)
+            }
+            Button("Open as a Separate Copy") { Task { await model.addCollection(at: prompt.url, identity: .separate) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { prompt in
+            Text(prompt.canRelink
+                 ? "“\(prompt.existing.name)” was at \(prompt.existing.path), which can't be found. Use this folder for it to keep its secret values, local values and environment on this Mac, or open it as a separate copy that starts without them."
+                 : "“\(prompt.existing.name)” is already open from \(prompt.existing.path). This folder is a copy; it opens separately, without that copy's secret values and local values on this Mac.")
+        }
+        .modifier(VariablePromptPresenter())
+    }
+}
+
+private struct WindowContent: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var session: WindowSession
+
+    var body: some View {
+        let editor = session.selection.flatMap(model.editor(for:))
+        NavigationSplitView {
+            SidebarView(session: session)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+        } detail: {
+            VStack(spacing: 0) {
+                TabBar(session: session)
+                Hairline()
+                if let item = session.selection, let editor {
+                    RequestEditorView(editor: editor, session: session)
+                        .id(item)
+                        .focusedSceneValue(\.activeEditor, editor)
+                } else {
+                    ContentUnavailableView(
+                        "No Request Selected",
+                        systemImage: "arrow.left.arrow.right",
+                        description: Text("Choose a request in the sidebar, or press ⌘T for a new one.")
+                    )
+                }
+            }
+            .inspector(isPresented: $session.showsInspector) {
+                VariablesInspector(editor: editor, session: session)
+                    .inspectorColumnWidth(min: 280, ideal: 340, max: 520)
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    EnvironmentMenu(editor: editor, session: session)
+                    Button("Variables", systemImage: "sidebar.trailing") { session.showsInspector.toggle() }
+                        .help("Show or hide the Variables inspector (⌥⌘0)")
+                }
+            }
+        }
+        // Puts the title and its Edited subtitle at the start of the detail column, in line with the
+        // window controls and sidebar toggle, instead of centered over the toolbar.
+        .toolbarRole(.editor)
+        .focusedSceneValue(\.windowSession, session)
+        .confirmationDialog(
+            "Do you want to save the changes to “\(session.closing.flatMap(model.openEditor(for:))?.draft.name ?? "")”?",
+            isPresented: Binding(get: { session.closing != nil }, set: { if !$0 { session.closing = nil } }),
+            presenting: session.closing
+        ) { item in
+            Button("Save") { Task { await saveAndClose(item) } }
+            Button("Don't Save", role: .destructive) { model.close(item, in: session, discarding: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Your changes will be lost if you don't save them.")
+        }
+    }
+
+    private func saveAndClose(_ item: SidebarItem) async {
+        guard let editor = model.openEditor(for: item) else { return }
+        await model.save(editor)
+        if !editor.hasUnsavedChanges { model.close(editor.item, in: session) }
+    }
+}
+
+/// Presents questions and notices about variable changes, wherever they come from.
+private struct VariablePromptPresenter: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(title, isPresented: Binding(get: { isQuestion }, set: { if !$0 { model.variablePrompt = nil } }), presenting: model.variablePrompt) { prompt in
+                switch prompt {
+                case .sensitive(_, let scope, let collectionID, let bindings):
+                    let collection = collectionID.flatMap(model.collection)
+                    Button("Store in Keychain") { Task { await model.saveBindings(bindings, scope: scope, in: collection, credentials: .storeInKeychain) } }
+                        .keyboardShortcut(.defaultAction)
+                    Button("Save as Plain Text", role: .destructive) { Task { await model.saveBindings(bindings, scope: scope, in: collection, credentials: .plainText) } }
+                case .sensitiveOverride(_, let bindingID, let collectionID, let value):
+                    Button("Save on This Mac", role: .destructive) {
+                        if let collection = model.collection(collectionID), let binding = model.bindings(.collection, in: collection).first(where: { $0.id == bindingID })
+                            ?? collection.snapshot?.environments.flatMap(\.document.variables).first(where: { $0.id == bindingID }) {
+                            model.setOverride(value, for: binding, in: collection, credentials: .plainText)
+                        }
+                    }
+                case .notice:
+                    EmptyView()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { prompt in
+                switch prompt {
+                case .sensitive(let names, let scope, _, _):
+                    Text("\(names.joined(separator: ", ")) look like credentials. " + (scope == .global
+                        ? "Global values are kept in Tavo's local settings file; the Keychain is safer."
+                        : "Collection files are plain text and often shared through Git; the Keychain keeps them on this Mac only."))
+                case .sensitiveOverride(let name, _, _, _):
+                    Text("The local value of \(name) looks like a credential. Local values are kept in Tavo's settings file on this Mac, readable only by you but not encrypted. To keep it in the Keychain, make the variable secret instead.")
+                case .notice: EmptyView()
+                }
+            }
+            .alert(noticeTitle, isPresented: Binding(get: { if case .notice = model.variablePrompt { true } else { false } }, set: { if !$0 { model.variablePrompt = nil } })) {
+                Button("OK") { model.variablePrompt = nil }
+            } message: {
+                if case .notice(_, let message) = model.variablePrompt { Text(message) }
+            }
+    }
+
+    private var isQuestion: Bool {
+        switch model.variablePrompt {
+        case .sensitive, .sensitiveOverride: true
+        default: false
+        }
+    }
+
+    private var title: String {
+        switch model.variablePrompt {
+        case .sensitive: "Store these values in the Keychain?"
+        case .sensitiveOverride: "Keep this value as plain text on this Mac?"
+        default: ""
+        }
+    }
+
+    private var noticeTitle: String {
+        if case .notice(let title, _) = model.variablePrompt { return title }
+        return ""
+    }
+}
+
+/// Open requests of the window, Xcode-style: an italic title marks the preview tab, which the next
+/// request opened from the sidebar replaces until it is edited or double-clicked.
+private struct TabBar: View {
+    @Environment(AppModel.self) private var model
+    let session: WindowSession
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(session.tabs, id: \.item) { tab in
+                    TabButton(tab: tab, session: session)
+                    Hairline(axis: .vertical)
+                }
+                Button("New Tab", systemImage: "plus") { model.newTab(in: session) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .help("New Tab (⌘T)")
+            }
+        }
+        .frame(height: 30)
+        .background(.bar)
+    }
+}
+
+private struct TabButton: View {
+    @Environment(AppModel.self) private var model
+    let tab: WindowSession.Tab
+    let session: WindowSession
+    @State private var isHovered = false
+
+    var body: some View {
+        let editor = model.openEditor(for: tab.item)
+        let title = editor?.draft.name ?? "Request"
+        let isSelected = session.selection == tab.item
+        let isEdited = editor?.hasUnsavedChanges == true
+        HStack(spacing: 6) {
+            Button {
+                session.selection = tab.item
+            } label: {
+                HStack(spacing: 6) {
+                    MethodLabel(method: editor?.draft.http.method ?? "")
+                    Text(title)
+                        .italic(tab.isPreview)
+                        .lineLimit(1)
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture(count: 2).onEnded { session.pin(tab.item) })
+
+            // The close button and the edited dot share one slot, as in Xcode: the dot marks unsaved
+            // changes, and turns into the close button on hover.
+            ZStack {
+                if isEdited && !isHovered {
+                    Circle().fill(.secondary).frame(width: 6, height: 6).accessibilityHidden(true)
+                }
+                Button("Close \(title)", systemImage: "xmark") { requestClose() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .opacity(isHovered || (isSelected && !isEdited) ? 1 : 0)
+            }
+            .frame(width: 14)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .frame(maxHeight: .infinity)
+        // The selected tab takes the editor's background, so it reads as the page below; the others sit on the bar.
+        .background(isSelected ? Color(nsColor: .windowBackgroundColor) : .clear)
+        .onHover { isHovered = $0 }
+        .contextMenu {
+            if tab.isPreview { Button("Keep Open") { session.pin(tab.item) } }
+            Button("Close Tab") { requestClose() }
+            Button("Close Other Tabs") {
+                for other in session.tabs where other.item != tab.item && !model.closingNeedsConfirmation(other.item, in: session) {
+                    model.close(other.item, in: session)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title + (isEdited ? ", edited" : "") + (tab.isPreview ? ", preview" : ""))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func requestClose() {
+        if model.closingNeedsConfirmation(tab.item, in: session) {
+            session.selection = tab.item
+            session.closing = tab.item
+        } else {
+            model.close(tab.item, in: session)
         }
     }
 }
