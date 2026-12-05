@@ -23,7 +23,7 @@ TEST_FLAGS=(-Xswiftc -F -Xswiftc $CLT/Frameworks -Xlinker -rpath -Xlinker $CLT/F
 # Mirrors the sources into the package; rsync keeps modification times, so unchanged files aren't rebuilt.
 sync_sources() {
   mkdir -p $DEV/Sources/Tavo $DEV/Tests/AppTests
-  rsync -a --delete --include '*/' --include '*.swift' --exclude '*' $ROOT/App/ $DEV/Sources/Tavo/
+  rsync -a --delete --delete-excluded --exclude '*.xcassets' --include '*/' --include '*.swift' --exclude '*' $ROOT/App/ $DEV/Sources/Tavo/
   rsync -a --delete --include '*.swift' --exclude '*' $ROOT/AppTests/ $DEV/Tests/AppTests/
   local manifest=$DEV/Package.swift.new
   cat > $manifest <<'EOF'

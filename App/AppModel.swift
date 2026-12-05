@@ -105,7 +105,6 @@ final class AppModel {
         self.defaults = defaults
         self.supportDirectory = supportDirectory
         self.secrets = secrets
-        newScratch()
     }
 
     var journalDirectory: URL { supportDirectory.appendingPathComponent("Journal", isDirectory: true) }

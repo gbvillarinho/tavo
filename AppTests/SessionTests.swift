@@ -8,6 +8,28 @@ import TavoTestSupport
 /// directory and Keychain, restored the way the app delegate does it.
 @MainActor
 struct SessionTests {
+    @Test func deletingScratchClosesEveryWindowAndDoesNotReturnAfterRelaunch() async throws {
+        let sandbox = try TestSandbox()
+        let model = await relaunch(sandbox)
+        let first = model.session(for: UUID())
+        let item = try #require(first.selection)
+        let second = model.session(for: UUID())
+        model.open(item, in: second, preview: false)
+        try #require(model.openEditor(for: item)).setDisplayURL("https://example.com")
+
+        model.removeScratch(item)
+        #expect(!model.scratchItems.contains(item))
+        #expect(model.openEditor(for: item) == nil)
+        #expect(!first.tabs.contains { $0.item == item })
+        #expect(!second.tabs.contains { $0.item == item })
+        try model.writeSession()
+
+        let restored = await relaunch(sandbox)
+        let restoredFirst = restored.session(for: first.id)
+        #expect(restoredFirst.tabs.isEmpty)
+        #expect(!restored.scratchItems.contains(item))
+    }
+
     func relaunch(_ sandbox: TestSandbox) async -> AppModel {
         let model = sandbox.model()
         await model.restoreWorkspace()

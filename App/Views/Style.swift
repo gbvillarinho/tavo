@@ -41,7 +41,7 @@ struct MethodLabel: View {
 
 /// Measurements of the request bar (method, URL, Send) and the section below it (tabs and rows).
 enum RequestBar {
-    static let height: CGFloat = 28
+    static let height: CGFloat = 36
     /// Shared by the URL field and the Send/Cancel button, so they read as a pair.
     static let cornerRadius: CGFloat = 6
     /// The area uses two sizes only: this one for secondary text (column titles, counts, hints, notes)

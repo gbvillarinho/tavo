@@ -6,7 +6,7 @@ import TavoKit
 /// collection's environments and its variable scopes on the left, and the variables of the chosen scope
 /// on the right. The toolbar's environment menu alone selects what is sent; while the sheet is open the
 /// window behind it, toolbar included, is inactive. Edits are written when a field is submitted or loses
-/// focus, one file write per edit, so there is nothing to cancel: Done closes the sheet.
+/// focus. Done commits the current fields and waits for pending writes before closing.
 struct VariablesManager: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -22,6 +22,8 @@ struct VariablesManager: View {
     @State private var renameText = ""
     @State private var deleting: EnvironmentEntry?
     @State private var importing: VariableScope?
+    @State private var saves = VariableSaveQueue()
+    @State private var finishing = false
 
     var body: some View {
         let collections = model.collections.filter { $0.snapshot != nil }
@@ -65,7 +67,7 @@ struct VariablesManager: View {
                 .frame(width: 220)
                 Divider()
                 if let selection, isShown(selection, in: collection) {
-                    ScopeEditor(scope: selection, collection: collection, filter: filter, usage: usage(for: selection, in: collection),
+                    ScopeEditor(scope: selection, collection: collection, filter: filter, usage: usage(for: selection, in: collection), saves: saves,
                                 environmentActions: { environmentActions($0, in: $1) }, importVariables: { importing = selection })
                 } else {
                     ContentUnavailableView("Choose an Environment", systemImage: "square.stack.3d.up",
@@ -79,8 +81,17 @@ struct VariablesManager: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Done") { dismiss() }
+                Button("Done") {
+                    finishing = true
+                    Task {
+                        let valid = saves.commitVisibleRows()
+                        let saved = await saves.waitForWrites()
+                        finishing = false
+                        if valid && saved && model.variablePrompt == nil { dismiss() }
+                    }
+                }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(finishing)
             }
             .padding(12)
         }
@@ -268,6 +279,7 @@ private struct ScopeEditor<Actions: View>: View {
     let collection: WorkspaceCollection?
     let filter: String
     let usage: RequestUsage
+    let saves: VariableSaveQueue
     @ViewBuilder let environmentActions: (EnvironmentEntry, WorkspaceCollection) -> Actions
     let importVariables: () -> Void
 
@@ -321,7 +333,7 @@ private struct ScopeEditor<Actions: View>: View {
             // A stack, not a List: a table view breaks the key view loop, so Tab would skip the fields.
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    ScopeRows(scope: scope, collection: collection, filter: filter, usage: usage)
+                    ScopeRows(scope: scope, collection: collection, filter: filter, usage: usage, saves: saves)
                 }
                 .textFieldStyle(.plain)
                 // Rows start where the column titles do.
@@ -355,6 +367,44 @@ private struct ScopeEditor<Actions: View>: View {
     }
 }
 
+/// Serializes row writes so rapid edits are based on the latest saved scope, not an old snapshot.
+@MainActor
+final class VariableSaveQueue {
+    private var rows: [UUID: () -> Bool] = [:]
+    private var tail: Task<Bool, Never>?
+    private var pending = 0
+    private var failed = false
+
+    func register(_ id: UUID, commit: @escaping () -> Bool) { rows[id] = commit }
+    func unregister(_ id: UUID) { rows[id] = nil }
+
+    func commitVisibleRows() -> Bool {
+        rows.values.map { $0() }.allSatisfy { $0 }
+    }
+
+    func enqueue(onSkip: @escaping @MainActor () -> Void = {}, _ write: @escaping @MainActor () async -> Bool) {
+        if pending == 0 { failed = false }
+        let previous = tail
+        pending += 1
+        tail = Task {
+            let canWrite = await previous?.value ?? true
+            let result: Bool
+            if canWrite { result = await write() }
+            else { onSkip(); result = false }
+            failed = failed || !result
+            pending -= 1
+            if pending == 0 { tail = nil }
+            return result
+        }
+    }
+
+    func waitForWrites() async -> Bool {
+        let current = tail
+        let result = await current?.value ?? !failed
+        return result && !failed
+    }
+}
+
 /// The rows of one scope, then a blank row: typing a valid name into it adds the variable, and a new
 /// blank row appears below. The blank row keeps its identity as it becomes a variable, so its fields
 /// keep focus.
@@ -364,6 +414,7 @@ private struct ScopeRows: View {
     let collection: WorkspaceCollection?
     let filter: String
     let usage: RequestUsage
+    let saves: VariableSaveQueue
     @State private var blankID = UUID()
 
     var body: some View {
@@ -373,7 +424,7 @@ private struct ScopeRows: View {
         ForEach(shown + blank) { binding in
             VariableRow(binding: binding, scope: scope, collection: collection,
                         isDuplicate: bindings.first { $0.name == binding.name }.map { $0.id != binding.id } ?? false,
-                        isDraft: binding.id == blankID && blank.isEmpty == false, marker: usage.marker(for: binding))
+                        isDraft: binding.id == blankID && blank.isEmpty == false, marker: usage.marker(for: binding), saves: saves)
         }
         .onChange(of: bindings) {
             if bindings.contains(where: { $0.id == blankID }) { blankID = UUID() }
@@ -614,6 +665,7 @@ private struct VariableRow: View {
     /// The blank row at the end of a scope: it becomes a variable once its name is valid.
     let isDraft: Bool
     let marker: RequestUsage.Marker?
+    let saves: VariableSaveQueue
 
     @State private var name = ""
     @State private var value = ""
@@ -708,8 +760,13 @@ private struct VariableRow: View {
         }
         // A disabled variable is dimmed and ignored when sending; Enable is in its menu.
         .opacity(binding.enabled ? 1 : 0.45)
-        .onAppear(perform: load)
-        .onChange(of: binding) { if focus == nil { load() } }
+        .onAppear {
+            load()
+            registerSave()
+        }
+        .onDisappear { saves.unregister(binding.id) }
+        .onChange(of: binding) { if focus == nil { load() }; registerSave() }
+        .onChange(of: isDraft) { registerSave() }
         .onChange(of: focus) { old, new in
             guard old != new else { return }
             switch old {
@@ -784,6 +841,17 @@ private struct VariableRow: View {
         if isDraft { name = ""; value = ""; validationRequested = false } else { confirmingDelete = true }
     }
 
+    private func registerSave() {
+        saves.register(binding.id) {
+            if isDraft && name.isEmpty && value.isEmpty && detail.isEmpty && secretValue.isEmpty { return true }
+            guard Template.isValidName(name) else { validationRequested = true; return false }
+            commit()
+            commitLocal()
+            setSecret()
+            return true
+        }
+    }
+
     private func load() {
         name = binding.name
         value = binding.literal ?? ""
@@ -801,18 +869,21 @@ private struct VariableRow: View {
     }
 
     private func update(_ change: (inout VariableBinding) -> Void) {
-        var bindings = model.bindings(scope, in: collection)
+        let bindings = model.bindings(scope, in: collection)
         let updated: VariableBinding
+        let original: VariableBinding
         if let index = bindings.firstIndex(where: { $0.id == binding.id }) {
-            let before = bindings[index]
-            change(&bindings[index])
-            guard bindings[index] != before else { return }
-            updated = bindings[index]
+            original = saving ?? bindings[index]
+            var next = original
+            change(&next)
+            guard next != original else { return }
+            updated = next
         } else if isDraft {
-            var new = binding
+            original = saving ?? binding
+            var new = original
             change(&new)
             guard Template.isValidName(new.name) else { return }
-            bindings.append(new)
+            guard new != original else { return }
             updated = new
         } else { return }
         // Return in a list both submits the field and ends editing. The second commit comes before the
@@ -820,9 +891,24 @@ private struct VariableRow: View {
         // which is refused as a change made outside Tavo (or, for the blank row, adds it twice).
         guard updated != saving else { return }
         saving = updated
-        Task {
-            await model.saveBindings(bindings, scope: scope, in: collection)
-            saving = nil
+        saves.enqueue(onSkip: { if saving == updated { saving = nil } }) {
+            var latest = model.bindings(scope, in: collection)
+            if let index = latest.firstIndex(where: { $0.id == updated.id }) {
+                let before = latest[index]
+                if original.name != updated.name { latest[index].name = updated.name }
+                if original.value != updated.value { latest[index].value = updated.value }
+                if original.description != updated.description { latest[index].description = updated.description }
+                if original.enabled != updated.enabled { latest[index].enabled = updated.enabled }
+                if latest[index] == before { if saving == updated { saving = nil }; return true }
+            } else if isDraft {
+                latest.append(updated)
+            } else {
+                if saving == updated { saving = nil }
+                return false
+            }
+            let result = await model.saveBindings(latest, scope: scope, in: collection)
+            if saving == updated { saving = nil }
+            return result
         }
     }
 

@@ -18,6 +18,7 @@ struct SidebarView: View {
     @State private var newName = ""
     @State private var moving: SidebarTarget?
     @State private var deleting: SidebarTarget?
+    @State private var scratchToRemove: SidebarItem?
     @State private var creatingCollection = false
     @State private var collapsedCollections: Set<UUID> = []
 
@@ -71,6 +72,12 @@ struct SidebarView: View {
                     if let editor = model.openEditor(for: item) {
                         RequestRow(method: editor.draft.http.method, name: editor.draft.name, edited: editor.hasUnsavedChanges, selected: session.selection == item)
                             .tag(item)
+                            .contextMenu {
+                                Button("Delete Scratch Request", role: .destructive) {
+                                    if editor.hasUnsavedChanges { scratchToRemove = item }
+                                    else { model.removeScratch(item) }
+                                }
+                            }
                     }
                 }
               }
@@ -147,6 +154,16 @@ struct SidebarView: View {
         }
             .listStyle(.sidebar)
             .environment(\.defaultMinListRowHeight, 24)
+        }
+        .confirmationDialog(
+            "Delete “\(scratchToRemove.flatMap(model.openEditor(for:))?.draft.name ?? "")”?",
+            isPresented: Binding(get: { scratchToRemove != nil }, set: { if !$0 { scratchToRemove = nil } }),
+            presenting: scratchToRemove
+        ) { item in
+            Button("Delete Request", role: .destructive) { model.removeScratch(item) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This scratch request and its unsaved changes will be lost in all windows.")
         }
         .confirmationDialog(
             "Remove “\(collectionToRemove?.name ?? "")” from the sidebar?",

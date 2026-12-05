@@ -91,7 +91,7 @@ extension AppModel {
             session.tabs = window.tabs.filter { editor(for: $0.item) != nil }
             session.selection = session.tabs.contains { $0.item == window.selection } ? window.selection : session.tabs.last?.item
         }
-        if session.tabs.isEmpty {
+        if saved == nil && session.tabs.isEmpty {
             let open = Set(sessions.flatMap { $0.tabs.map(\.item) })
             let item = scratchItems.first { !open.contains($0) && editors[$0]?.hasUnsavedChanges == false } ?? newScratch()
             session.tabs = [WindowSession.Tab(item: item, isPreview: false)]
@@ -132,6 +132,15 @@ extension AppModel {
 
     func newTab(in session: WindowSession) {
         open(newScratch(), in: session, preview: false)
+    }
+
+    /// Removes a scratch request from every window. The caller confirms loss of edited work first.
+    func removeScratch(_ item: SidebarItem) {
+        guard case .scratch = item, editors[item] != nil else { return }
+        for session in sessions where session.tabs.contains(where: { $0.item == item }) {
+            close(item, in: session, discarding: true)
+        }
+        discardEditor(item)
     }
 
     /// Whether closing the tab needs the Save / Don't Save choice: it has unsaved changes that would be
@@ -238,11 +247,6 @@ extension AppModel {
             return
         }
         guard let file else { return }
-        // The blank request made at launch gives way to the restored ones.
-        if file.drafts.contains(where: { if case .scratch = $0.item { true } else { false } }),
-           scratchItems.count == 1, let blank = scratchItems.first, editors[blank]?.hasUnsavedChanges == false {
-            discardEditor(blank)
-        }
         for draft in file.drafts { restore(draft) }
         pendingWindows = file.windows
     }

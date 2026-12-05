@@ -14,7 +14,7 @@ struct WorkflowTests {
         defer { server.stop() }
 
         let model = sandbox.model()
-        let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
+        let editor = try #require(model.editor(for: model.newScratch()))
         editor.draft.name = "Create user"
         editor.draft.http.method = "POST"
         editor.setDisplayURL(server.baseURL + "/users?page=2&tag=a&tag=b")
@@ -109,7 +109,7 @@ struct WorkflowTests {
         let sandbox = try TestSandbox()
         let model = sandbox.model()
         let collection = try #require(await model.createCollection(at: sandbox.directory.appending(path: "API")))
-        let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
+        let editor = try #require(model.editor(for: model.newScratch()))
         editor.draft.name = "Me"
         editor.setDisplayURL("https://api.example.test/me?access_token=abc123")
         editor.draft.http.headers = [KeyValue(name: "Authorization", value: "Bearer s3cr3t")]
@@ -138,7 +138,7 @@ struct WorkflowTests {
         let sandbox = try TestSandbox()
         let model = sandbox.model()
         let collection = try #require(await model.createCollection(at: sandbox.directory.appending(path: "API")))
-        let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
+        let editor = try #require(model.editor(for: model.newScratch()))
         editor.draft.name = "Me"
         editor.draft.http.headers = [KeyValue(name: "Authorization", value: "Bearer s3cr3t")]
         _ = try #require(await model.commit(PendingSave(document: editor.draft, collection: collection.id, folder: nil), from: editor, sensitiveValues: .include))
@@ -180,7 +180,7 @@ struct WorkflowTests {
         let sandbox = try TestSandbox()
         let model = sandbox.model()
         let collection = try #require(await model.createCollection(at: sandbox.directory.appending(path: "API")))
-        let scratch = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
+        let scratch = try #require(model.editor(for: model.newScratch()))
         scratch.draft.name = "Slow"
         scratch.setDisplayURL(server.baseURL + "/slow")
         let item = try #require(await model.commit(PendingSave(document: scratch.draft, collection: collection.id, folder: nil), from: scratch))
@@ -200,7 +200,7 @@ struct WorkflowTests {
         let sandbox = try TestSandbox()
         let model = sandbox.model()
         let collection = try #require(await model.createCollection(at: sandbox.directory.appending(path: "API")))
-        let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
+        let editor = try #require(model.editor(for: model.newScratch()))
         editor.draft.name = "Health"
         editor.setDisplayURL("http://localhost:8080/health")
         _ = try #require(await model.commit(PendingSave(document: editor.draft, collection: collection.id, folder: nil), from: editor))

@@ -1,23 +1,31 @@
 import AppKit
 import SwiftUI
 
-/// Tokenization runs with the body preview, away from the main actor. Only validated JSON is colored.
+/// Tokenization runs with the body preview, away from the main actor; the body editor scans as you type.
 nonisolated struct JSONToken: Sendable, Equatable {
-    enum Kind: Sendable, Equatable { case key, string, number, literal }
+    enum Kind: Sendable, Equatable { case key, string, number, boolean, null, punctuation }
     let range: NSRange
     let kind: Kind
 
+    /// Strings come first in the pattern, so brackets inside them are part of the string. A string ends at the
+    /// line, as in JSON, so a quote still being typed (or a stray one) can't recolor the lines after it.
     static func scan(_ text: String) -> [JSONToken] {
-        let pattern = #"\"(?:\\.|[^\"\\])*\"\s*:|\"(?:\\.|[^\"\\])*\"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b"#
+        let pattern = #"\"(?:\\.|[^\"\\\r\n])*\"(\s*:)?|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b|[{}\[\]]"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         let source = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: source.length)).map { match in
             let value = source.substring(with: match.range)
-            let kind: Kind
-            if value.first == "\"" { kind = value.last == ":" ? .key : .string }
-            else if value == "true" || value == "false" || value == "null" { kind = .literal }
-            else { kind = .number }
-            return JSONToken(range: match.range, kind: kind)
+            switch value {
+            case _ where value.first == "\"":
+                let colon = match.range(at: 1)
+                // A key's range stops at its closing quote; the colon isn't colored.
+                if colon.location != NSNotFound { return JSONToken(range: NSRange(location: match.range.location, length: colon.location - match.range.location), kind: .key) }
+                return JSONToken(range: match.range, kind: .string)
+            case "true", "false": return JSONToken(range: match.range, kind: .boolean)
+            case "null": return JSONToken(range: match.range, kind: .null)
+            case "{", "}", "[", "]": return JSONToken(range: match.range, kind: .punctuation)
+            default: return JSONToken(range: match.range, kind: .number)
+            }
         }
     }
 }
@@ -39,7 +47,7 @@ struct TextViewer: NSViewRepresentable {
         textView.isRichText = false
         textView.usesFindBar = true
         textView.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        textView.textContainerInset = NSSize(width: 12, height: 10)
+        Vesper.style(textView, in: scrollView)
         textView.setAccessibilityLabel("Response body")
         return scrollView
     }
@@ -51,17 +59,10 @@ struct TextViewer: NSViewRepresentable {
             let storage = textView.textStorage!
             storage.setAttributedString(NSAttributedString(string: text, attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular),
-                .foregroundColor: NSColor.textColor
+                .foregroundColor: Vesper.foreground
             ]))
             for token in tokens {
-                let color: NSColor
-                switch token.kind {
-                case .key: color = .systemBlue
-                case .string: color = .systemGreen
-                case .number: color = .systemOrange
-                case .literal: color = .systemPurple
-                }
-                storage.addAttribute(.foregroundColor, value: color, range: token.range)
+                storage.addAttribute(.foregroundColor, value: Vesper.color(for: token.kind), range: token.range)
             }
         }
         scrollView.hasHorizontalScroller = !wrap

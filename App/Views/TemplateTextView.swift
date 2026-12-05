@@ -35,6 +35,10 @@ struct TemplateTextView: NSViewRepresentable {
     var details: ((String) -> AnyView)?
     /// The selected text, and how to replace it with a reference once the variable exists.
     var onCreateVariable: ((String, @escaping (String) -> Void) -> Void)?
+    /// A multiline code field (the body): Vesper colors and typing aids; `.json` also colors JSON.
+    var code: CodeStyle?
+
+    enum CodeStyle: Equatable { case plain, json }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -56,6 +60,7 @@ struct TemplateTextView: NSViewRepresentable {
         textView.backgroundColor = .textBackgroundColor
         textView.drawsBackground = bordered
         textView.isSingleLine = !multiline
+        textView.isCodeEditor = multiline && code != nil
         textView.setAccessibilityLabel(accessibilityLabel)
 
         let scrollView = NSScrollView()
@@ -67,6 +72,7 @@ struct TemplateTextView: NSViewRepresentable {
             textView.isVerticallyResizable = true
             textView.autoresizingMask = [.width]
             textView.textContainer?.widthTracksTextView = true
+            if textView.isCodeEditor { Vesper.style(textView, in: scrollView) }
         } else {
             // One line that scrolls sideways, like a text field.
             scrollView.hasVerticalScroller = false
@@ -87,7 +93,8 @@ struct TemplateTextView: NSViewRepresentable {
         guard let textView = scrollView.documentView as? TemplateNSTextView else { return }
         textView.placeholder = placeholder
         textView.setAccessibilityLabel(accessibilityLabel)
-        if textView.string != text {
+        // Not while an accent or dead key is being composed: replacing the text would drop the composition.
+        if textView.string != text, !textView.hasMarkedText() {
             let selection = textView.selectedRanges
             textView.string = text
             let length = (text as NSString).length
@@ -103,7 +110,7 @@ struct TemplateTextView: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate, NSPopoverDelegate {
         var parent: TemplateTextView
-        private var highlighted: (text: String, tokens: [TokenInfo])?
+        private var highlighted: (text: String, tokens: [TokenInfo], code: CodeStyle?)?
 
         init(_ parent: TemplateTextView) {
             self.parent = parent
@@ -122,23 +129,29 @@ struct TemplateTextView: NSViewRepresentable {
         }
 
         func highlight(_ textView: NSTextView) {
-            guard let storage = textView.textStorage else { return }
+            // Recoloring during composition would strip the marked text's own underline; it runs again when it's committed.
+            guard let storage = textView.textStorage, !textView.hasMarkedText() else { return }
             let string = textView.string
             let tokens = Template.tokens(in: string)
             let infos = tokens.map { parent.info($0.name) }
-            if let highlighted, highlighted.text == string, highlighted.tokens == infos { return }
-            highlighted = (string, infos)
+            let code = (textView as? TemplateNSTextView)?.isCodeEditor == true ? parent.code : nil
+            if let highlighted, highlighted.text == string, highlighted.tokens == infos, highlighted.code == code { return }
+            highlighted = (string, infos, code)
 
             let full = NSRange(location: 0, length: storage.length)
             storage.beginEditing()
             storage.removeAttribute(.underlineStyle, range: full)
             storage.removeAttribute(.toolTip, range: full)
-            storage.addAttribute(.foregroundColor, value: NSColor.textColor, range: full)
+            storage.addAttribute(.foregroundColor, value: code == nil ? NSColor.textColor : Vesper.foreground, range: full)
+            if code == .json {
+                for token in JSONToken.scan(string) { storage.addAttribute(.foregroundColor, value: Vesper.color(for: token.kind), range: token.range) }
+            }
             for (token, info) in zip(tokens, infos) {
                 let range = NSRange(token.range, in: string)
                 let problem = info.status == .problem
+                let color: NSColor = code == nil ? (problem ? .systemRed : .controlAccentColor) : (problem ? Vesper.invalid : Vesper.foreground)
                 storage.addAttributes([
-                    .foregroundColor: problem ? NSColor.systemRed : NSColor.controlAccentColor,
+                    .foregroundColor: color,
                     // The underline style, not only the color, tells resolved and unresolved apart.
                     .underlineStyle: problem ? NSUnderlineStyle([.thick, .patternDot]).rawValue : NSUnderlineStyle.single.rawValue,
                     .toolTip: info.summary,
@@ -184,20 +197,42 @@ struct TemplateTextView: NSViewRepresentable {
 final class TemplateNSTextView: NSTextView {
     weak var coordinator: TemplateTextView.Coordinator?
     var isSingleLine = false
+    /// Brackets and quotes close themselves, Return keeps indentation, Tab indents (see `CodeEditing`).
+    var isCodeEditor = false
     var placeholder = "" {
         didSet { if placeholder != oldValue { needsDisplay = true } }
     }
 
     override func insertNewline(_ sender: Any?) {
-        if isSingleLine { coordinator?.parent.onSubmit() } else { super.insertNewline(sender) }
+        if isSingleLine { coordinator?.parent.onSubmit() }
+        else if isCodeEditor { apply(CodeEditing.newline(in: string, selection: selectedRange())) }
+        else { super.insertNewline(sender) }
     }
 
     override func insertTab(_ sender: Any?) {
-        if isSingleLine { moveFocus(forward: true) } else { super.insertTab(sender) }
+        if isSingleLine { moveFocus(forward: true) }
+        else if isCodeEditor { apply(CodeEditing.indent(in: string, selection: selectedRange())) }
+        else { super.insertTab(sender) }
     }
 
+    /// In the body, Shift-Tab outdents; Control-Tab still moves focus out of it.
     override func insertBacktab(_ sender: Any?) {
-        moveFocus(forward: false)
+        if isCodeEditor { apply(CodeEditing.outdent(in: string, selection: selectedRange())) } else { moveFocus(forward: false) }
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        if isCodeEditor, let edit = CodeEditing.deleteBackward(in: string, selection: selectedRange()) { apply(edit) } else { super.deleteBackward(sender) }
+    }
+
+    /// Goes through shouldChangeText and didChangeText, so the change can be undone and reaches the binding.
+    private func apply(_ edit: CodeEdit) {
+        if edit.range.length > 0 || !edit.replacement.isEmpty {
+            guard shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+            replaceCharacters(in: edit.range, with: edit.replacement)
+            didChangeText()
+        }
+        setSelectedRange(edit.selection)
+        scrollRangeToVisible(edit.selection)
     }
 
     /// Tab order through the fields of a table (the Params and Headers rows), which AppKit's key view
@@ -277,6 +312,21 @@ final class TemplateNSTextView: NSTextView {
 
     /// A single-line field takes pasted line breaks as spaces, as a text field does.
     override func insertText(_ string: Any, replacementRange: NSRange) {
+        if isCodeEditor, replacementRange.location == NSNotFound, let typed = string as? String {
+            if !hasMarkedText() {
+                if let edit = CodeEditing.insert(typed, in: self.string, selection: selectedRange()) { return apply(edit) }
+            } else if typed.first == "\"", typed.count <= 2 {
+                // A dead-key quote (Brazilian, US International) arrives composed with the next key, as `"` or `"n`.
+                // Take the pending quote out, then type each character as if typed alone, so the quote pairs too.
+                // Other compositions (ä, ã, é) are left to the input method.
+                super.insertText("", replacementRange: markedRange())
+                for character in typed {
+                    if let edit = CodeEditing.insert(String(character), in: self.string, selection: selectedRange()) { apply(edit) }
+                    else { super.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0)) }
+                }
+                return
+            }
+        }
         guard isSingleLine else { return super.insertText(string, replacementRange: replacementRange) }
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
         super.insertText(text.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " "),

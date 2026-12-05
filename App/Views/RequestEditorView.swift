@@ -204,9 +204,9 @@ struct TemplateFields {
     }
 
     func field(_ text: Binding<String>, label: String, placeholder: String = "", multiline: Bool = false, bordered: Bool = true,
-               onSubmit: @escaping () -> Void = {}, onFocusChange: ((Bool) -> Void)? = nil) -> TemplateTextView {
+               code: TemplateTextView.CodeStyle? = nil, onSubmit: @escaping () -> Void = {}, onFocusChange: ((Bool) -> Void)? = nil) -> TemplateTextView {
         TemplateTextView(text: text, multiline: multiline, bordered: bordered, placeholder: placeholder, accessibilityLabel: label, info: info, names: names,
-                         onSubmit: onSubmit, onFocusChange: onFocusChange, details: details, onCreateVariable: createVariable)
+                         onSubmit: onSubmit, onFocusChange: onFocusChange, details: details, onCreateVariable: createVariable, code: code)
     }
 }
 
@@ -281,7 +281,7 @@ private struct RequestLine: View {
 
     var body: some View {
         // Method and URL share one quiet field, so they read as one address; Send stands beside it as
-        // the only prominent control. Both are 28 pt high with the same corner radius.
+        // the only prominent control. Both share the same height and corner radius.
         HStack(spacing: 8) {
             HStack(spacing: 0) {
                 Menu {
@@ -294,15 +294,22 @@ private struct RequestLine: View {
                         isEditingCustomMethod = true
                     }
                 } label: {
-                    MethodLabel(method: editor.draft.http.method, font: .body.monospaced().weight(.semibold))
+                    HStack(spacing: 8) {
+                        MethodLabel(method: editor.draft.http.method, font: .body.monospaced().weight(.semibold))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(width: 82, height: RequestBar.height)
+                    .contentShape(.rect)
                 }
                 .menuStyle(.borderlessButton)
-                .menuIndicator(.visible)
-                // As wide as the method name: the URL moves a little when the method changes, in exchange
-                // for no empty gap before the divider.
-                .fixedSize()
+                .menuIndicator(.hidden)
                 .padding(.leading, 10)
                 .padding(.trailing, 8)
+                .help("HTTP Method: \(editor.draft.http.method)")
                 .accessibilityLabel("Method")
                 .accessibilityValue(editor.draft.http.method)
 
@@ -607,14 +614,17 @@ private struct BodyEditor: View {
                         .font(.body.monospaced())
                         .frame(maxWidth: 260)
                 }
-            }
-            if case .text(let text, _) = http.body {
-                if !text.isEmpty, ["GET", "HEAD"].contains(http.method.uppercased()) {
+                // In this row rather than above the editor, so the editor doesn't jump when the first character is typed.
+                if case .text(let text, _) = http.body, !text.isEmpty, ["GET", "HEAD"].contains(http.method.uppercased()) {
                     Label("URLSession can't send a body with \(http.method.uppercased()). Choose another method or remove the body.", systemImage: "exclamationmark.triangle")
                         .font(RequestBar.secondaryFont)
                         .foregroundStyle(.orange)
+                        .lineLimit(2)
                 }
-                fields.field(Binding(get: { text }, set: { setBodyText($0) }), label: "Request body", multiline: true)
+            }
+            if case .text(let text, let contentType) = http.body {
+                fields.field(Binding(get: { text }, set: { setBodyText($0) }), label: "Request body", multiline: true,
+                             code: contentType.lowercased().contains("json") ? .json : .plain)
             } else {
                 Text("This request has no body.").foregroundStyle(.secondary)
                 Spacer()

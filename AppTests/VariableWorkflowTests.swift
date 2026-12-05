@@ -37,7 +37,7 @@ struct VariableWorkflowTests {
         defer { server.stop() }
         let sandbox = try TestSandbox()
         let model = sandbox.model()
-        let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
+        let editor = try #require(model.editor(for: model.newScratch()))
         editor.setDisplayURL(server.baseURL + "/items/{{$uuid}}")
         editor.draft.http.headers = [KeyValue(name: "X-Request-ID", value: "{{$uuid}}")]
 
@@ -58,7 +58,7 @@ struct VariableWorkflowTests {
         defer { server.stop() }
         let sandbox = try TestSandbox()
         let model = sandbox.model()
-        let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
+        let editor = try #require(model.editor(for: model.newScratch()))
         editor.setDisplayURL(server.baseURL + "/{{tenant}}")
 
         #expect(model.send(editor) == nil)
@@ -242,7 +242,7 @@ struct VariableWorkflowTests {
         let sandbox = try TestSandbox()
         let model = sandbox.model()
         let collection = try #require(await model.createCollection(at: sandbox.directory.appending(path: "API")))
-        let editor = try #require(model.scratchItems.first.flatMap(model.editor(for:)))
+        let editor = try #require(model.editor(for: model.newScratch()))
         editor.draft.name = "Me"
         editor.setDisplayURL(server.baseURL + "/me")
         editor.draft.http.headers = [KeyValue(name: "Authorization", value: "Bearer s3cr3t-value")]
