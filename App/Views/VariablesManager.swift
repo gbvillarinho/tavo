@@ -2,103 +2,378 @@ import AppKit
 import SwiftUI
 import TavoKit
 
-/// The Variables inspector: the editable variables of the selected environment, the collection's other
-/// environments (collapsed), the collection and the global scope. Rows the open request reads are marked;
-/// references that nothing defines are listed above them. The toolbar alone says which environment is
-/// selected. Edits are written when a field is submitted or loses focus, one file write per edit.
-struct VariablesInspector: View {
+/// Environments and Variables, in a sheet over the window: a collection menu at the top, the
+/// collection's environments and its variable scopes on the left, and the variables of the chosen scope
+/// on the right. The toolbar's environment menu alone selects what is sent; while the sheet is open the
+/// window behind it, toolbar included, is inactive. Edits are written when a field is submitted or loses
+/// focus, one file write per edit, so there is nothing to cancel: Done closes the sheet.
+struct VariablesManager: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let request: VariablesManagerRequest
+    /// The window's current request, whose references are marked on the rows of its own collection.
     let editor: RequestEditor?
-    let session: WindowSession
+    @State private var collectionID: UUID?
+    @State private var selection: VariableScope?
     @State private var filter = ""
     @State private var addingEnvironment = false
-    @State private var environmentName = ""
-    @State private var showsOtherEnvironments = false
+    @State private var newEnvironmentName = ""
+    @State private var renaming: EnvironmentEntry?
+    @State private var renameText = ""
+    @State private var deleting: EnvironmentEntry?
+    @State private var importing: VariableScope?
 
     var body: some View {
-        let collection = editor.flatMap(model.variableCollection(for:))
-        let usage = editor.map { RequestUsage(editor: $0, model: model) } ?? RequestUsage()
-        List {
-            TextField("Filter Variables", text: $filter)
-                .textFieldStyle(.roundedBorder)
-            if let editor {
-                UndefinedReferencesSection(editor: editor, session: session, usage: usage,
-                                           showHint: model.bindings(.global, in: collection).isEmpty && (collection.map { model.bindings(.collection, in: $0).isEmpty && ($0.snapshot?.environments.allSatisfy { $0.document.variables.isEmpty } ?? true) } ?? true))
+        let collections = model.collections.filter { $0.snapshot != nil }
+        let collection = collectionID.flatMap(model.collection)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                if collections.isEmpty {
+                    Text("No collection is open. Global variables apply to every request on this Mac.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker("Collection", selection: $collectionID) {
+                        ForEach(collections) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                    .fixedSize()
+                }
+                Spacer()
+                TextField("Filter Variables", text: $filter)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Filter Variables")
+                    .frame(width: 220)
             }
-            if let collection {
-                Section {
+            .padding(12)
+            Divider()
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    scopeList(collection)
+                    Divider()
+                    // Below the list, as in other macOS lists: a button in a sidebar section header is
+                    // out of reach of the keyboard and VoiceOver.
                     HStack {
-                        Label(collection.name, systemImage: "folder")
-                            .font(.headline)
-                            .lineLimit(1)
-                            .accessibilityLabel("Collection: \(collection.name)")
-                        Button("Add Environment to \(collection.name)", systemImage: "plus") {
-                            environmentName = ""
+                        Button("New Environment", systemImage: "plus") {
+                            newEnvironmentName = ""
                             addingEnvironment = true
                         }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.primary)
-                        .help("Add Environment to \(collection.name)")
+                        .help("New Environment")
+                        .disabled(collection == nil)
                         Spacer()
                     }
-                } header: {
-                    Text("Collection")
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
                 }
-                if collection.activeEnvironment != nil && collection.activeEnvironmentEntry == nil {
-                    Label("The selected environment no longer exists. Choose another in the toolbar before sending.", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
-                }
-                let environments = collection.snapshot?.environments ?? []
-                let others = environments.filter { $0.id != collection.activeEnvironmentEntry?.id }
-                if let active = collection.activeEnvironmentEntry {
-                    EnvironmentSection(collection: collection, environment: active, filter: filter, usage: usage, indent: 12)
-                }
-                if !others.isEmpty {
-                    // One collapsed line instead of a section per environment: only the selected one is sent.
-                    // A filter shows every match, so it opens the line.
-                    let open = showsOtherEnvironments || !filter.isEmpty
-                    let title = collection.activeEnvironmentEntry == nil ? "Environments" : "Other Environments"
-                    Section {
-                    } header: {
-                        DisclosureHeader(title: open ? title : "\(title): " + others.map(\.document.name).joined(separator: ", "),
-                                         isExpanded: Binding(get: { open }, set: { showsOtherEnvironments = $0 }),
-                                         canToggle: filter.isEmpty) {}
-                            .padding(.leading, 12)
-                    }
-                    if open {
-                        ForEach(others) { environment in
-                            EnvironmentSection(collection: collection, environment: environment, filter: filter, usage: usage, indent: 24)
-                        }
-                    }
-                }
-                if environments.isEmpty {
-                    Text("Add an environment to define values for Dev, QA, or Prod.")
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 12)
-                }
-                VariablesSection(title: "Collection Variables", addLabel: "Add variable to Collection Variables", scope: .collection,
-                                 collection: collection, filter: filter, usage: usage, indent: 12)
-            } else if let editor, editor.isScratch {
-                Section("Collection") {
-                    Text("Choose a collection in the environment menu to use its variables.")
-                        .foregroundStyle(.secondary)
+                .frame(width: 220)
+                Divider()
+                if let selection, isShown(selection, in: collection) {
+                    ScopeEditor(scope: selection, collection: collection, filter: filter, usage: usage(for: selection, in: collection),
+                                environmentActions: { environmentActions($0, in: $1) }, importVariables: { importing = selection })
+                } else {
+                    ContentUnavailableView("Choose an Environment", systemImage: "square.stack.3d.up",
+                                           description: Text("Or Collection Variables, or Global."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            VariablesSection(title: "Global", addLabel: "Add global variable", scope: .global, collection: collection,
-                             filter: filter, usage: usage, startsExpanded: false)
+            Divider()
+            HStack {
+                Text("Changes are saved as you make them.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
         }
-        .listStyle(.sidebar)
-        .alert("Add Environment to \(collection?.name ?? "Collection")", isPresented: $addingEnvironment) {
-            TextField("Environment name", text: $environmentName)
+        .frame(minWidth: 960, idealWidth: 960, minHeight: 560, idealHeight: 640)
+        .onAppear {
+            collectionID = request.collection ?? editor.flatMap { model.variableCollection(for: $0)?.id } ?? collections.first?.id
+            selection = request.scope ?? defaultScope(in: collectionID.flatMap(model.collection))
+        }
+        .onChange(of: collectionID) { old, new in
+            // Only a change made here: the first value comes with the request, and so may its scope.
+            if old != nil { selection = defaultScope(in: new.flatMap(model.collection)) }
+        }
+        .alert("New Environment", isPresented: $addingEnvironment) {
+            TextField("Environment name", text: $newEnvironmentName)
             Button("Create") {
-                let name = environmentName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let name = newEnvironmentName.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty, let collection else { return }
-                Task { await model.createEnvironment(named: name, in: collection) }
+                Task { if let entry = await model.createEnvironment(named: name, in: collection) { selection = .environment(entry.id) } }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Create an environment for this collection, such as Dev, QA, or Prod.")
+            Text("Add an environment to \(collection?.name ?? "the collection"), such as Dev, QA, or Prod.")
+        }
+        .alert("Rename Environment", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { entry in
+            TextField("Name", text: $renameText)
+            Button("Rename") {
+                let name = renameText.trimmingCharacters(in: .whitespaces)
+                guard !name.isEmpty, let collection else { return }
+                Task { await model.updateEnvironment(entry, in: collection) { $0.name = name } }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete “\(deleting?.document.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { entry in
+            Button("Move to Trash", role: .destructive) {
+                guard let collection else { return }
+                Task { await model.deleteEnvironment(entry, in: collection) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { entry in
+            let affected = collection.map { model.requestsAffected(byDeleting: entry, in: $0) } ?? []
+            Text("The file moves to the Trash; its secret values stay in the Keychain, so restoring the file restores it completely."
+                 + (affected.isEmpty ? "" : " These requests use variables only it defines and will need another environment: \(affected.joined(separator: ", ")).")
+                 + " Other people get the deletion through Git like any other change.")
+        }
+        .sheet(item: Binding(get: { importing.map(ImportTarget.init) }, set: { importing = $0?.scope })) { target in
+            if let collection { ImportVariablesSheet(collection: collection, initialScope: target.scope) }
+        }
+        // The window behind can't present while the sheet is open, so questions (such as storing a
+        // credential in the Keychain) and errors about variables appear here.
+        .modifier(VariablePromptPresenter())
+    }
+
+    // MARK: Scopes
+
+    private func scopeList(_ collection: WorkspaceCollection?) -> some View {
+        List(selection: $selection) {
+            if let collection {
+                let environments = collection.snapshot?.environments ?? []
+                Section {
+                    ForEach(environments) { entry in
+                        ScopeLabel(title: entry.document.name, count: entry.document.variables.count,
+                                   isSelected: collection.activeEnvironment == entry.id)
+                            .tag(VariableScope.environment(entry.id))
+                            .contextMenu { environmentActions(entry, in: collection) }
+                    }
+                    .onMove { from, to in
+                        guard let index = from.first else { return }
+                        Task { await model.moveEnvironment(environments[index], to: to > index ? to - 1 : to, in: collection) }
+                    }
+                    if environments.isEmpty {
+                        Text("No environments yet")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .selectionDisabled()
+                    }
+                } header: {
+                    Text("Environments")
+                }
+                Section("Variables") {
+                    ScopeLabel(title: "Collection Variables", count: collection.snapshot?.manifest.variables.count ?? 0)
+                        .tag(VariableScope.collection)
+                    ScopeLabel(title: "Global", count: model.globals.count)
+                        .tag(VariableScope.global)
+                }
+            } else {
+                Section("Variables") {
+                    ScopeLabel(title: "Global", count: model.globals.count)
+                        .tag(VariableScope.global)
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .accessibilityLabel("Scopes")
+    }
+
+    /// The menu of an environment: in its row's context menu and in the title of its variables.
+    @ViewBuilder
+    private func environmentActions(_ entry: EnvironmentEntry, in collection: WorkspaceCollection) -> some View {
+        let environments = collection.snapshot?.environments ?? []
+        Button("Import Variables…") { importing = .environment(entry.id) }
+        Toggle("Confirm before sending", isOn: Binding(get: { entry.document.confirmBeforeSending }, set: { value in
+            Task { await model.updateEnvironment(entry, in: collection) { $0.confirmBeforeSending = value } }
+        }))
+        Divider()
+        Button("Rename…") { renameText = entry.document.name; renaming = entry }
+        Button("Duplicate") { Task { await model.duplicateEnvironment(entry, in: collection, copySecretValues: false) } }
+        Button("Duplicate with Secret Values on This Mac") { Task { await model.duplicateEnvironment(entry, in: collection, copySecretValues: true) } }
+        if let index = environments.firstIndex(where: { $0.id == entry.id }) {
+            Button("Move Up") { Task { await model.moveEnvironment(entry, to: index - 1, in: collection) } }.disabled(index == 0)
+            Button("Move Down") { Task { await model.moveEnvironment(entry, to: index + 1, in: collection) } }.disabled(index == environments.count - 1)
+        }
+        Divider()
+        Button("Delete…", role: .destructive) { deleting = entry }
+    }
+
+    /// The selected environment when there is one, else the first, else the collection's own variables.
+    private func defaultScope(in collection: WorkspaceCollection?) -> VariableScope {
+        guard let collection else { return .global }
+        if let active = collection.activeEnvironmentEntry { return .environment(active.id) }
+        if let first = collection.snapshot?.environments.first { return .environment(first.id) }
+        return .collection
+    }
+
+    private func isShown(_ scope: VariableScope, in collection: WorkspaceCollection?) -> Bool {
+        switch scope {
+        case .global: true
+        case .collection: collection != nil
+        case .environment(let id): collection?.snapshot?.environment(id) != nil
+        }
+    }
+
+    /// The window's request marks rows only where it reads from: its own collection, and Global.
+    private func usage(for scope: VariableScope, in collection: WorkspaceCollection?) -> RequestUsage {
+        guard let editor else { return RequestUsage() }
+        guard scope == .global || model.variableCollection(for: editor)?.id == collection?.id else { return RequestUsage() }
+        return RequestUsage(editor: editor, model: model)
+    }
+
+    private struct ImportTarget: Identifiable {
+        let scope: VariableScope
+        var id: String { "\(scope)" }
+    }
+}
+
+/// A scope in the list: its name and how many variables it has. The environment the toolbar selects
+/// carries a check, since the toolbar can't be used while the sheet is open.
+private struct ScopeLabel: View {
+    let title: String
+    let count: Int
+    var isSelected = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).lineLimit(1)
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(RequestBar.secondaryFont)
+                    .foregroundStyle(.secondary)
+                    .help("Selected in the toolbar")
+                    .accessibilityLabel("selected in the toolbar")
+            }
+            Spacer()
+            if count > 0 {
+                Text(count, format: .number)
+                    .font(RequestBar.secondaryFont)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The variables of one scope: a title saying where they are used and where they are kept, the actions
+/// of an environment, then Name and Value columns ending in a blank row that adds a variable.
+private struct ScopeEditor<Actions: View>: View {
+    let scope: VariableScope
+    let collection: WorkspaceCollection?
+    let filter: String
+    let usage: RequestUsage
+    @ViewBuilder let environmentActions: (EnvironmentEntry, WorkspaceCollection) -> Actions
+    let importVariables: () -> Void
+
+    var body: some View {
+        let entry: EnvironmentEntry? = if case .environment(let id) = scope { collection?.snapshot?.environment(id) } else { nil }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title(entry))
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1)
+                    Text(subtitle(entry))
+                        .font(RequestBar.secondaryFont)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if collection != nil {
+                    Button("Import…", action: importVariables)
+                }
+                if let entry, let collection {
+                    Menu("Actions for \(entry.document.name)", systemImage: "ellipsis") { environmentActions(entry, collection) }
+                        .labelStyle(.iconOnly)
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help("Environment Actions")
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+            if let restriction = entry?.restriction {
+                Label("Read-only: \(restriction.description)", systemImage: "lock")
+                    .font(RequestBar.secondaryFont)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
+            HStack(spacing: VariableRow.spacing) {
+                Color.clear.frame(width: VariableRow.markWidth, height: 1)
+                Text("Name").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Value").frame(maxWidth: .infinity, alignment: .leading)
+                Color.clear.frame(width: VariableRow.controlsWidth, height: 1)
+            }
+            .font(RequestBar.secondaryFont)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 4)
+            .overlay(alignment: .bottom) { Hairline() }
+            .accessibilityHidden(true)
+            // A stack, not a List: a table view breaks the key view loop, so Tab would skip the fields.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ScopeRows(scope: scope, collection: collection, filter: filter, usage: usage)
+                }
+                .textFieldStyle(.plain)
+                // Rows start where the column titles do.
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+            .id(scope)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func title(_ entry: EnvironmentEntry?) -> String {
+        switch scope {
+        case .environment: entry?.document.name ?? "Environment"
+        case .collection: "Collection Variables"
+        case .global: "Global"
+        }
+    }
+
+    private func subtitle(_ entry: EnvironmentEntry?) -> String {
+        switch scope {
+        case .environment:
+            let name = entry?.document.name ?? ""
+            let when = collection?.activeEnvironment == entry?.id ? "Selected in the toolbar, so its values are sent." : "Sent when “\(name)” is selected in the toolbar."
+            return when + " Kept in the collection's files."
+        case .collection:
+            return "Sent with every environment of “\(collection?.name ?? "")”; an environment's value wins. Kept in the collection's files."
+        case .global:
+            return "Sent from every collection, below its own values. Kept on this Mac only."
+        }
+    }
+}
+
+/// The rows of one scope, then a blank row: typing a valid name into it adds the variable, and a new
+/// blank row appears below. The blank row keeps its identity as it becomes a variable, so its fields
+/// keep focus.
+private struct ScopeRows: View {
+    @Environment(AppModel.self) private var model
+    let scope: VariableScope
+    let collection: WorkspaceCollection?
+    let filter: String
+    let usage: RequestUsage
+    @State private var blankID = UUID()
+
+    var body: some View {
+        let bindings = model.bindings(scope, in: collection)
+        let shown = filter.isEmpty ? bindings : bindings.filter { $0.name.localizedCaseInsensitiveContains(filter) }
+        let blank = bindings.contains { $0.id == blankID } ? [] : [VariableBinding(id: blankID, name: "", value: .literal(""))]
+        ForEach(shown + blank) { binding in
+            VariableRow(binding: binding, scope: scope, collection: collection,
+                        isDuplicate: bindings.first { $0.name == binding.name }.map { $0.id != binding.id } ?? false,
+                        isDraft: binding.id == blankID && blank.isEmpty == false, marker: usage.marker(for: binding))
+        }
+        .onChange(of: bindings) {
+            if bindings.contains(where: { $0.id == blankID }) { blankID = UUID() }
         }
     }
 }
@@ -161,39 +436,20 @@ struct RequestUsage {
     }
 }
 
-/// References the request makes that no scope defines (or invalid dynamic values), with Create Variable.
-/// Everything that is defined is marked on its row instead.
-private struct UndefinedReferencesSection: View {
-    let editor: RequestEditor
-    let session: WindowSession
-    let usage: RequestUsage
-    let showHint: Bool
-
-    var body: some View {
-        if !usage.undefined.isEmpty {
-            Section("Not Defined") {
-                ForEach(usage.undefined, id: \.self) { name in
-                    ReferenceDetails(name: name, editor: editor, session: session, showsEditLink: false)
-                }
-            }
-        } else if showHint && usage.uses.isEmpty {
-            Text("Use {{ in a request field to insert a variable.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
-
-/// One reference: its value (masked if secret, with Reveal), its source, what it shadows, and what to
-/// do when it can't be resolved. Shown in the inspector and in the popover of a clicked reference.
+/// One reference, in the popover of a clicked `{{name}}`: its value, editable in place when it is plain
+/// text (written where it comes from: the selected environment, the collection, Global, or this Mac's
+/// value), its source, what it shadows, and what to do when it can't be resolved; a secret has Reveal.
 struct ReferenceDetails: View {
     @Environment(AppModel.self) private var model
     let name: String
     let editor: RequestEditor
     let session: WindowSession
-    /// Off inside the inspector itself, where the link would lead nowhere.
-    var showsEditLink = true
     @State private var revealed: String?
     @State private var secretValue = ""
+    @State private var value = ""
+    /// The value being written, so submitting and then closing the popover writes it once.
+    @State private var saving: String?
+    @FocusState private var isEditingValue: Bool
 
     var body: some View {
         let collection = model.variableCollection(for: editor)
@@ -209,11 +465,29 @@ struct ReferenceDetails: View {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).accessibilityLabel("Unresolved")
                 }
             }
-            Text(revealed.map { "\($0) — revealed" } ?? info.summary)
-                .font(.callout.monospaced())
-                .foregroundStyle(info.status == .problem ? .red : .primary)
-                .textSelection(.enabled)
-                .lineLimit(4)
+            if let source = model.editableSource(of: name, for: editor) {
+                TextField("Value", text: $value)
+                    .font(.callout.monospaced())
+                    .textFieldStyle(.roundedBorder)
+                    .focused($isEditingValue)
+                    .onSubmit(save)
+                    .onExitCommand {
+                        value = model.editableSource(of: name, for: editor)?.value ?? value
+                        isEditingValue = false
+                    }
+                    .accessibilityLabel("Value of \(name)")
+                    .onAppear { value = source.value }
+                    .onChange(of: source.value) { _, new in if !isEditingValue { value = new } }
+                    .onChange(of: isEditingValue) { _, editing in if !editing { save() } }
+                Text(effective.map { $0.source.description + ($0.isLocalOverride ? ", this Mac's value" : "") } ?? "")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text(revealed.map { "\($0) — revealed" } ?? info.summary)
+                    .font(.callout.monospaced())
+                    .foregroundStyle(info.status == .problem ? .red : .primary)
+                    .textSelection(.enabled)
+                    .lineLimit(4)
+            }
             let shadowed = definitions.dropFirst(effective.flatMap { definitions.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
             if !shadowed.isEmpty {
                 Text("Also defined in: " + shadowed.map { $0.source.description + ($0.enabled ? "" : " (disabled)") }.joined(separator: ", "))
@@ -256,9 +530,29 @@ struct ReferenceDetails: View {
             }
             .fixedSize()
         }
-        if showsEditLink && (info.status != .problem || effective != nil) {
-            Button("Edit in Variables") { session.showsInspector = true }
+        if info.status != .problem || effective != nil {
+            Button("Manage Variables…") { session.showVariables(collection: collection?.id, scope: scope(of: effective, in: collection)) }
                 .buttonStyle(.link)
+        }
+    }
+
+    private func save() {
+        guard let source = model.editableSource(of: name, for: editor), value != source.value, value != saving else { return }
+        let collection = model.variableCollection(for: editor)
+        let value = value
+        saving = value
+        Task {
+            await model.setValue(value, of: source, in: collection)
+            saving = nil
+        }
+    }
+
+    private func scope(of definition: VariableDefinition?, in collection: WorkspaceCollection?) -> VariableScope? {
+        switch definition?.source {
+        case .global: .global
+        case .collection: .collection
+        case .environment: collection?.activeEnvironment.map { .environment($0) }
+        case .temporary, nil: nil
         }
     }
 
@@ -280,76 +574,13 @@ struct ReferenceDetails: View {
 
     private func create(_ scope: VariableScope, _ collection: WorkspaceCollection?) {
         Task {
+            // The popover then shows the new variable's value field.
             await model.createVariable(named: name, value: "", secret: HTTPRequest.isSensitiveName(name), scope: scope, in: collection)
-            session.showsInspector = true
         }
     }
 }
 
 // MARK: Environments
-
-private struct EnvironmentSection: View {
-    @Environment(AppModel.self) private var model
-    let collection: WorkspaceCollection
-    let environment: EnvironmentEntry
-    let filter: String
-    let usage: RequestUsage
-    let indent: CGFloat
-    @State private var renaming = false
-    @State private var name = ""
-    @State private var deleting = false
-    @State private var importing = false
-
-    var body: some View {
-        let environments = collection.snapshot?.environments ?? []
-        let isActive = collection.activeEnvironment == environment.id
-        VariablesSection(title: environment.document.name,
-                         accessibilityTitle: "Environment \(environment.document.name)" + (isActive ? ", selected" : ""),
-                         addLabel: "Add variable to environment \(environment.document.name)",
-                         scope: .environment(environment.id), collection: collection, filter: filter, usage: usage, indent: indent,
-                         notice: environment.restriction.map { "Read-only: \($0.description)" }) {
-                Menu("Actions for \(environment.document.name)", systemImage: "ellipsis") {
-                    Button("Import Variables…") { importing = true }
-                    Toggle("Confirm before sending", isOn: Binding(get: { environment.document.confirmBeforeSending }, set: { value in
-                        Task { await model.updateEnvironment(environment, in: collection) { $0.confirmBeforeSending = value } }
-                    }))
-                    Divider()
-                    Button("Rename “\(environment.document.name)”…") { name = environment.document.name; renaming = true }
-                    Button("Duplicate") { Task { await model.duplicateEnvironment(environment, in: collection, copySecretValues: false) } }
-                    Button("Duplicate with Secret Values on This Mac") { Task { await model.duplicateEnvironment(environment, in: collection, copySecretValues: true) } }
-                    if let index = environments.firstIndex(where: { $0.id == environment.id }) {
-                        Button("Move Up") { Task { await model.moveEnvironment(environment, to: index - 1, in: collection) } }.disabled(index == 0)
-                        Button("Move Down") { Task { await model.moveEnvironment(environment, to: index + 1, in: collection) } }.disabled(index == environments.count - 1)
-                    }
-                    Divider()
-                    Button("Delete “\(environment.document.name)”…", role: .destructive) { deleting = true }
-                }
-                .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("Environment Actions")
-        }
-        .alert("Rename Environment", isPresented: $renaming) {
-            TextField("Name", text: $name)
-            Button("Rename") {
-                let trimmed = name.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty else { return }
-                Task { await model.updateEnvironment(environment, in: collection) { $0.name = trimmed } }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .confirmationDialog("Delete “\(environment.document.name)”?", isPresented: $deleting) {
-            Button("Move to Trash", role: .destructive) { Task { await model.deleteEnvironment(environment, in: collection) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            let affected = model.requestsAffected(byDeleting: environment, in: collection)
-            Text("The file moves to the Trash; its secret values stay in the Keychain, so restoring the file restores it completely."
-                 + (affected.isEmpty ? "" : " These requests use variables only it defines and will need another environment: \(affected.joined(separator: ", ")).")
-                 + " Other people get the deletion through Git like any other change.")
-        }
-        .sheet(isPresented: $importing) {
-            ImportVariablesSheet(collection: collection, initialEnvironment: environment.id)
-        }
-    }
-}
 
 /// "No Environment" and the collection's environments; one click selects for every window.
 struct EnvironmentPicker: View {
@@ -371,134 +602,15 @@ struct EnvironmentPicker: View {
 
 // MARK: Bindings
 
-/// The title of every variables section: a disclosure button with the name, then the section's actions.
-private struct DisclosureHeader<Actions: View>: View {
-    let title: String
-    var accessibilityTitle: String?
-    @Binding var isExpanded: Bool
-    /// Off while a draft row is open, so collapsing can't hide it, and while a filter forces sections open.
-    var canToggle = true
-    @ViewBuilder var actions: Actions
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Button {
-                isExpanded.toggle()
-            } label: {
-                Label(title, systemImage: isExpanded ? "chevron.down" : "chevron.right")
-                    .lineLimit(1)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(accessibilityTitle ?? title)
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-            .disabled(!canToggle)
-            Spacer()
-            actions
-        }
-        // Section headers extend further right than rows; this puts ⋯ and + above the rows' ⋯ and delete.
-        .padding(.trailing, 15)
-    }
-}
-
-/// The variables of one scope under a collapsible title, with a small Add Variable button in it.
-private struct VariablesSection<Actions: View>: View {
-    let title: String
-    let accessibilityTitle: String?
-    let addLabel: String
-    let scope: VariableScope
-    let collection: WorkspaceCollection?
-    let filter: String
-    let usage: RequestUsage
-    let indent: CGFloat
-    let notice: String?
-    let actions: Actions
-    @State private var expanded: Bool
-    @State private var draftID: UUID?
-
-    init(title: String, accessibilityTitle: String? = nil, addLabel: String, scope: VariableScope, collection: WorkspaceCollection?,
-         filter: String, usage: RequestUsage, indent: CGFloat = 0, notice: String? = nil, startsExpanded: Bool = true,
-         @ViewBuilder actions: () -> Actions = { EmptyView() }) {
-        self.title = title
-        self.accessibilityTitle = accessibilityTitle
-        self.addLabel = addLabel
-        self.scope = scope
-        self.collection = collection
-        self.filter = filter
-        self.usage = usage
-        self.indent = indent
-        self.notice = notice
-        self.actions = actions()
-        _expanded = State(initialValue: startsExpanded)
-    }
-
-    var body: some View {
-        // A filter shows every match, so it opens collapsed sections.
-        let open = expanded || !filter.isEmpty
-        Section {
-            if open {
-                Group {
-                    if let notice { Label(notice, systemImage: "lock").foregroundStyle(.secondary) }
-                    BindingRows(scope: scope, collection: collection, filter: filter, usage: usage, draftID: $draftID)
-                }
-                .padding(.leading, indent)
-            }
-        } header: {
-            DisclosureHeader(title: title, accessibilityTitle: accessibilityTitle, isExpanded: Binding(get: { open }, set: { expanded = $0 }),
-                             canToggle: draftID == nil && filter.isEmpty) {
-                actions
-                Button("Add Variable", systemImage: "plus") {
-                    expanded = true
-                    draftID = UUID()
-                }
-                .labelStyle(.iconOnly).buttonStyle(.borderless)
-                .accessibilityLabel(addLabel)
-                .disabled(draftID != nil)
-                .help("Add Variable")
-            }
-            .padding(.leading, indent)
-        }
-    }
-}
-
-private struct BindingRows: View {
-    @Environment(AppModel.self) private var model
-    let scope: VariableScope
-    let collection: WorkspaceCollection?
-    let filter: String
-    let usage: RequestUsage
-    @Binding var draftID: UUID?
-
-    var body: some View {
-        let bindings = model.bindings(scope, in: collection)
-        let shown = filter.isEmpty ? bindings : bindings.filter { $0.name.localizedCaseInsensitiveContains(filter) || $0.id == draftID }
-        let draft = draftID.flatMap { id in bindings.contains(where: { $0.id == id }) ? nil : VariableBinding(id: id, name: "", value: .literal("")) }
-        if bindings.isEmpty && draft == nil {
-            Text("No Variables")
-                .font(.caption).foregroundStyle(.secondary)
-                .padding(.leading, 14) // under the names, past the rows' usage mark
-
-        }
-        ForEach(shown + (draft.map { [$0] } ?? [])) { binding in
-            VariableRow(binding: binding, scope: scope, collection: collection,
-                        isDuplicate: bindings.contains(where: { $0.id == binding.id }) && bindings.first { $0.name == binding.name }?.id != binding.id,
-                        isDraft: draft?.id == binding.id, marker: usage.marker(for: binding),
-                        discardDraft: { draftID = nil })
-        }
-        .onChange(of: bindings) {
-            if let id = draftID, bindings.contains(where: { $0.id == id }) { draftID = nil }
-        }
-    }
-}
-
 private struct VariableRow: View {
     @Environment(AppModel.self) private var model
     let binding: VariableBinding
     let scope: VariableScope
     let collection: WorkspaceCollection?
     let isDuplicate: Bool
+    /// The blank row at the end of a scope: it becomes a variable once its name is valid.
     let isDraft: Bool
     let marker: RequestUsage.Marker?
-    let discardDraft: () -> Void
 
     @State private var name = ""
     @State private var value = ""
@@ -511,27 +623,38 @@ private struct VariableRow: View {
     @State private var showingDetails = false
     @State private var validationRequested = false
     @State private var hovering = false
+    /// The version of this row being written, so the same edit isn't written twice.
+    @State private var saving: VariableBinding?
     @FocusState private var focus: Field?
 
     enum Field { case name, value, detail, local, secret, menu, delete }
 
+    /// Shared with the column titles above the rows.
+    static let spacing: CGFloat = 6
+    static let markWidth: CGFloat = 8
+    static let controlsWidth: CGFloat = 44
+
     var body: some View {
         // The menu and delete button appear on hover, or while anything in the row has keyboard focus, so
-        // Tab reaches them; they stay in the layout so the row doesn't shift when they appear.
-        let showsControls = hovering || focus != nil
+        // Tab reaches them; they stay in the layout so the row doesn't shift when they appear. The blank
+        // row has neither until it is a variable.
+        let showsControls = !isDraft && (hovering || focus != nil)
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+            HStack(spacing: Self.spacing) {
                 usageMark
-                TextField("VARIABLE_NAME", text: $name)
+                TextField("Name", text: $name)
                     .font(.body.monospaced()).focused($focus, equals: .name)
-                    .onSubmit(commit).accessibilityLabel(binding.enabled ? "Variable name" : "Variable name, disabled")
+                    .onSubmit(commit)
+                    .accessibilityLabel(isDraft ? "New variable name" : binding.enabled ? "Variable name" : "Variable name, disabled")
                 if binding.isSecret {
                     secretField
                 } else {
-                    TextField("value", text: $value)
+                    TextField("Value", text: $value)
                         .font(.body.monospaced()).focused($focus, equals: .value)
-                        .onSubmit(commit).accessibilityLabel("Value of \(name)")
+                        .onSubmit(commit)
+                        .accessibilityLabel(isDraft ? "New variable value" : "Value of \(name)")
                 }
+                HStack(spacing: 4) {
                 Menu("Actions for \(name.isEmpty ? "Variable" : name)", systemImage: "ellipsis") { rowActions }
                     .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .focused($focus, equals: .menu)
@@ -542,6 +665,10 @@ private struct VariableRow: View {
                     .focused($focus, equals: .delete)
                     .help("Delete Variable")
                     .opacity(showsControls ? 1 : 0)
+                }
+                .frame(width: Self.controlsWidth, alignment: .trailing)
+                .disabled(isDraft)
+                .accessibilityHidden(isDraft)
             }
             if validationRequested && !Template.isValidName(name) {
                 Text("Names start with a letter or _, then letters, digits, _, . or -.").font(.caption).foregroundStyle(.red)
@@ -578,7 +705,7 @@ private struct VariableRow: View {
         }
         // A disabled variable is dimmed and ignored when sending; Enable is in its menu.
         .opacity(binding.enabled ? 1 : 0.45)
-        .onAppear { load(); if isDraft { focus = .name } }
+        .onAppear(perform: load)
         .onChange(of: binding) { if focus == nil { load() } }
         .onChange(of: focus) { old, new in
             guard old != new else { return }
@@ -651,7 +778,7 @@ private struct VariableRow: View {
     }
 
     private func requestDelete() {
-        if isDraft { discardDraft() } else { confirmingDelete = true }
+        if isDraft { name = ""; value = ""; validationRequested = false } else { confirmingDelete = true }
     }
 
     private func load() {
@@ -672,17 +799,28 @@ private struct VariableRow: View {
 
     private func update(_ change: (inout VariableBinding) -> Void) {
         var bindings = model.bindings(scope, in: collection)
+        let updated: VariableBinding
         if let index = bindings.firstIndex(where: { $0.id == binding.id }) {
             let before = bindings[index]
             change(&bindings[index])
             guard bindings[index] != before else { return }
+            updated = bindings[index]
         } else if isDraft {
             var new = binding
             change(&new)
             guard Template.isValidName(new.name) else { return }
             bindings.append(new)
+            updated = new
         } else { return }
-        Task { await model.saveBindings(bindings, scope: scope, in: collection) }
+        // Return in a list both submits the field and ends editing. The second commit comes before the
+        // first write lands, so it would write the same edit again from the version on disk before it,
+        // which is refused as a change made outside Tavo (or, for the blank row, adds it twice).
+        guard updated != saving else { return }
+        saving = updated
+        Task {
+            await model.saveBindings(bindings, scope: scope, in: collection)
+            saving = nil
+        }
     }
 
     private func commitLocal() {
@@ -763,7 +901,8 @@ struct ImportVariablesSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let collection: WorkspaceCollection
-    var initialEnvironment: UUID? = nil
+    /// Where the variables go unless the user picks another; nil: the selected environment.
+    var initialScope: VariableScope? = nil
     @State private var text = ""
     @State private var rows: [ImportRow] = []
     @State private var problem: String?
@@ -835,8 +974,12 @@ struct ImportVariablesSheet: View {
             }
         }
         .onAppear {
-            if let initialEnvironment { target = .environment(initialEnvironment) }
-            else if let active = collection.activeEnvironmentEntry { target = .environment(active.id) }
+            switch initialScope {
+            case .environment(let id): target = .environment(id)
+            case .collection: target = .collection
+            case .global: target = .global
+            case nil: if let active = collection.activeEnvironmentEntry { target = .environment(active.id) }
+            }
         }
     }
 
@@ -901,7 +1044,7 @@ struct EnvironmentMenu: View {
                 EnvironmentPicker(collection: collection)
                     .pickerStyle(.inline)
                 Divider()
-                Button("Manage Environments…") { session.showsInspector = true }
+                Button("Manage Environments…") { session.showVariables(collection: collection.id) }
             }
             if let editor, editor.isScratch {
                 // Inline under a section title, not a submenu: a submenu as the only item made the pointer

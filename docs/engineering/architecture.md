@@ -10,7 +10,7 @@ Confirmed: native Apple Silicon macOS, English UI, local-first, no telemetry. Pr
 - The app keeps state in three `@Observable` types:
   - `AppModel` holds the workspace collections (with this Mac's identity for each), scratch requests, editors, global variables and the window sessions. It is split into extension files by concern: variables, watching, session, operations.
   - `RequestEditor` holds the draft, the saved version with its base fingerprint, the file state and the results of executions.
-  - `WindowSession` holds one window's tabs, its selection, its recently closed tabs and its inspector.
+  - `WindowSession` holds one window's tabs, its selection, its recently closed tabs and, while open, its Environments and Variables sheet.
 - `CollectionStore` is an actor, one per collection root. It carries fingerprints, environments, multi-file operations with a journal, and recovery.
 - Milestone 2 added, all in `TavoKit` ([ADR 0004](adr/0004-variables-secrets-and-local-state.md), [ADR 0005](adr/0005-watching-recovery-and-sessions.md)):
   - `Variables/`: the resolver, shared by previews, Send and `tavo send`;

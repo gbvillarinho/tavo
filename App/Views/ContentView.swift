@@ -1,7 +1,7 @@
 import SwiftUI
 import TavoKit
 
-/// One window. Temporary native layout (sidebar, tabs, editor, response, Variables inspector) until the
+/// One window. Temporary native layout (sidebar, tabs, editor, response; variables in a sheet) until the
 /// owner's designs arrive. It waits for the workspace and last session to be restored, then takes over
 /// one of the last session's windows or starts with a scratch request.
 struct ContentView: View {
@@ -43,7 +43,7 @@ struct ContentView: View {
                  ? "“\(prompt.existing.name)” was at \(prompt.existing.path), which can't be found. Use this folder for it to keep its secret values, local values and environment on this Mac, or open it as a separate copy that starts without them."
                  : "“\(prompt.existing.name)” is already open from \(prompt.existing.path). This folder is a copy; it opens separately, without that copy's secret values and local values on this Mac.")
         }
-        .modifier(VariablePromptPresenter())
+        .modifier(VariablePromptPresenter(isActive: session?.variablesManager == nil))
     }
 }
 
@@ -72,15 +72,11 @@ private struct WindowContent: View {
                     )
                 }
             }
-            .inspector(isPresented: $session.showsInspector) {
-                VariablesInspector(editor: editor, session: session)
-                    .inspectorColumnWidth(min: 280, ideal: 340, max: 520)
-            }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     EnvironmentMenu(editor: editor, session: session)
-                    Button("Variables", systemImage: "sidebar.trailing") { session.showsInspector.toggle() }
-                        .help("Show or hide the Variables inspector (⌥⌘0)")
+                    Button("Environments and Variables", systemImage: "curlybraces") { session.showVariables() }
+                        .help("Environments and Variables (⌥⌘0)")
                 }
             }
         }
@@ -88,6 +84,10 @@ private struct WindowContent: View {
         // window controls and sidebar toggle, instead of centered over the toolbar.
         .toolbarRole(.editor)
         .focusedSceneValue(\.windowSession, session)
+        // A sheet, so the window behind it (the toolbar's environment menu included) waits while it is open.
+        .sheet(item: $session.variablesManager) { request in
+            VariablesManager(request: request, editor: editor)
+        }
         .confirmationDialog(
             "Do you want to save the changes to “\(session.closing.flatMap(model.openEditor(for:))?.draft.name ?? "")”?",
             isPresented: Binding(get: { session.closing != nil }, set: { if !$0 { session.closing = nil } }),
@@ -108,13 +108,15 @@ private struct WindowContent: View {
     }
 }
 
-/// Presents questions and notices about variable changes, wherever they come from.
-private struct VariablePromptPresenter: ViewModifier {
+/// Presents questions and notices about variable changes, wherever they come from: on the window, or on
+/// its Environments and Variables sheet while that is open.
+struct VariablePromptPresenter: ViewModifier {
     @Environment(AppModel.self) private var model
+    var isActive = true
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog(title, isPresented: Binding(get: { isQuestion }, set: { if !$0 { model.variablePrompt = nil } }), presenting: model.variablePrompt) { prompt in
+            .confirmationDialog(title, isPresented: Binding(get: { isActive && isQuestion }, set: { if !$0 { model.variablePrompt = nil } }), presenting: model.variablePrompt) { prompt in
                 switch prompt {
                 case .sensitive(_, let scope, let collectionID, let bindings):
                     let collection = collectionID.flatMap(model.collection)
@@ -143,7 +145,7 @@ private struct VariablePromptPresenter: ViewModifier {
                 case .notice: EmptyView()
                 }
             }
-            .alert(noticeTitle, isPresented: Binding(get: { if case .notice = model.variablePrompt { true } else { false } }, set: { if !$0 { model.variablePrompt = nil } })) {
+            .alert(noticeTitle, isPresented: Binding(get: { if isActive, case .notice = model.variablePrompt { true } else { false } }, set: { if !$0 { model.variablePrompt = nil } })) {
                 Button("OK") { model.variablePrompt = nil }
             } message: {
                 if case .notice(_, let message) = model.variablePrompt { Text(message) }

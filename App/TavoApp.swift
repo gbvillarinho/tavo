@@ -126,9 +126,9 @@ struct TavoCommands: Commands {
             .disabled(editor == nil)
         }
         CommandGroup(after: .sidebar) {
-            Button("Show Variables") { session?.showsInspector.toggle() }
+            Button("Environments and Variables…") { session?.showVariables() }
                 .keyboardShortcut("0", modifiers: [.command, .option])
-                .disabled(session == nil)
+                .disabled(session == nil || session?.variablesManager != nil)
             Button("Show Next Tab") { selectTab(offset: 1) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
             Button("Show Previous Tab") { selectTab(offset: -1) }

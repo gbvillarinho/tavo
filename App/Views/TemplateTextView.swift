@@ -101,7 +101,7 @@ struct TemplateTextView: NSViewRepresentable {
         multiline ? nil : CGSize(width: proposal.width ?? 200, height: 24)
     }
 
-    final class Coordinator: NSObject, NSTextViewDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, NSPopoverDelegate {
         var parent: TemplateTextView
         private var highlighted: (text: String, tokens: [TokenInfo])?
 
@@ -151,8 +151,18 @@ struct TemplateTextView: NSViewRepresentable {
             guard let details = parent.details else { return }
             let popover = NSPopover()
             popover.behavior = .transient
+            popover.delegate = self
             popover.contentViewController = NSHostingController(rootView: details(name).frame(width: 320).padding())
             popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
+            // The popover would focus its value field; editing starts on a click or Tab instead, so that
+            // Escape closes a popover that was only looked at, and cancels an edit once one has begun.
+            popover.contentViewController?.view.window?.makeFirstResponder(nil)
+        }
+
+        /// Clicking elsewhere closes the popover without its views disappearing first; ending editing
+        /// here lets the value field save what was typed, as it does when it loses focus.
+        func popoverWillClose(_ notification: Notification) {
+            (notification.object as? NSPopover)?.contentViewController?.view.window?.makeFirstResponder(nil)
         }
 
         func createVariable(from selection: NSRange, in textView: NSTextView) {
@@ -183,11 +193,86 @@ final class TemplateNSTextView: NSTextView {
     }
 
     override func insertTab(_ sender: Any?) {
-        if isSingleLine { window?.selectNextKeyView(nil) } else { super.insertTab(sender) }
+        if isSingleLine { moveFocus(forward: true) } else { super.insertTab(sender) }
     }
 
     override func insertBacktab(_ sender: Any?) {
-        window?.selectPreviousKeyView(nil)
+        moveFocus(forward: false)
+    }
+
+    /// Tab order through the fields of a table (the Params and Headers rows), which AppKit's key view
+    /// loop skips: it stops at the table itself and never enters its rows. Within a table, Tab goes to
+    /// the next field in row order; past the last one it leaves the table; arriving at a table from
+    /// outside it lands on its first (or, backwards, last) field.
+    private func moveFocus(forward: Bool) {
+        guard let window else { return }
+        if let table = enclosingTable, let fields = Self.fields(in: table), let index = fields.firstIndex(of: self) {
+            let next = index + (forward ? 1 : -1)
+            if fields.indices.contains(next) {
+                window.makeFirstResponder(fields[next])
+                return
+            }
+            window.makeFirstResponder(table)
+        }
+        if forward { window.selectNextKeyView(nil) } else { window.selectPreviousKeyView(nil) }
+        if let table = window.firstResponder as? NSTableView, table !== enclosingTable,
+           let fields = Self.fields(in: table), let field = forward ? fields.first : fields.last {
+            window.makeFirstResponder(field)
+        }
+    }
+
+    /// With Full Keyboard Access, Tab from a button (the section tabs) lands on the table itself rather
+    /// than on one of these fields; the table's first field (last, with Shift-Tab) takes focus instead.
+    /// Only for Tab, so clicking the table's background doesn't move focus.
+    private var responderObservation: NSKeyValueObservation?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        responderObservation = nil
+        guard isSingleLine, let window else { return }
+        responderObservation = window.observe(\.firstResponder) { [weak self] _, _ in
+            // A window's first responder only changes on the main thread, where KVO notifies synchronously.
+            MainActor.assumeIsolated {
+                // Read the event now: by the time the deferred block runs, it is no longer current.
+                guard let event = NSApp.currentEvent, event.type == .keyDown, event.keyCode == 48 else { return }
+                let backwards = event.modifierFlags.contains(.shift)
+                DispatchQueue.main.async { self?.takeFocusIfTabbedIntoTable(backwards: backwards) }
+            }
+        }
+    }
+
+    private func takeFocusIfTabbedIntoTable(backwards: Bool) {
+        guard let window, let table = enclosingTable, window.firstResponder === table,
+              let fields = Self.fields(in: table), (backwards ? fields.last : fields.first) === self
+        else { return }
+        window.makeFirstResponder(self)
+    }
+
+    private var enclosingTable: NSTableView? {
+        var view = superview
+        while let current = view {
+            if let table = current as? NSTableView { return table }
+            view = current.superview
+        }
+        return nil
+    }
+
+    /// The single-line fields of a table's rows, in row order and left to right within a row.
+    private static func fields(in table: NSTableView) -> [TemplateNSTextView]? {
+        var fields: [TemplateNSTextView] = []
+        for row in 0..<table.numberOfRows {
+            guard let rowView = table.rowView(atRow: row, makeIfNecessary: true) else { continue }
+            var inRow: [TemplateNSTextView] = []
+            collect(in: rowView, into: &inRow)
+            fields += inRow.sorted { $0.convert(NSPoint.zero, to: nil).x < $1.convert(NSPoint.zero, to: nil).x }
+        }
+        return fields.isEmpty ? nil : fields
+    }
+
+    private static func collect(in view: NSView, into fields: inout [TemplateNSTextView]) {
+        for subview in view.subviews {
+            if let field = subview as? TemplateNSTextView, field.isSingleLine { fields.append(field) } else { collect(in: subview, into: &fields) }
+        }
     }
 
     /// A single-line field takes pasted line breaks as spaces, as a text field does.

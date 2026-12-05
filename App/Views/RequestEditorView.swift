@@ -25,7 +25,7 @@ struct RequestEditorView: View {
                 }
                 if !editor.sendProblems.isEmpty {
                     Banner(systemImage: "exclamationmark.triangle", text: "Not sent. " + editor.sendProblems.map(\.description).joined(separator: " "), tint: .red) {
-                        Button("Show Variables") { session.showsInspector = true }
+                        Button("Show Variables") { session.showVariables() }
                         Button("Dismiss") { editor.sendProblems = [] }
                     }
                 }
@@ -275,12 +275,13 @@ private struct RequestLine: View {
     @State private var isEditingCustomMethod = false
     @State private var customMethod = ""
     @State private var isURLFocused = false
+    @State private var isSendHovered = false
 
     private static let methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 
     var body: some View {
         // Method and URL share one quiet field, so they read as one address; Send stands beside it as
-        // the only prominent control. Both are 28 pt high (large control size) and share a baseline.
+        // the only prominent control. Both are 28 pt high with the same corner radius.
         HStack(spacing: 8) {
             HStack(spacing: 0) {
                 Menu {
@@ -297,11 +298,11 @@ private struct RequestLine: View {
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.visible)
+                // As wide as the method name: the URL moves a little when the method changes, in exchange
+                // for no empty gap before the divider.
                 .fixedSize()
-                // Room for DELETE/OPTIONS, so the URL doesn't shift when the method changes.
-                .frame(minWidth: 70, alignment: .leading)
                 .padding(.leading, 10)
-                .padding(.trailing, 6)
+                .padding(.trailing, 8)
                 .accessibilityLabel("Method")
                 .accessibilityValue(editor.draft.http.method)
 
@@ -311,35 +312,43 @@ private struct RequestLine: View {
                     .accessibilityHidden(true)
 
                 fields.field(Binding(get: { urlText }, set: { urlText = $0; editor.setDisplayURL($0) }), label: "Request URL",
-                             placeholder: "Enter request URL", bordered: false,
+                             placeholder: "{{HOST}}/books", bordered: false,
                              onSubmit: { model.send(editor) }, onFocusChange: { isURLFocused = $0 })
                     .padding(.horizontal, 6)
                     .onChange(of: editor.displayURL, initial: true) { _, shown in
                         if !editor.isShown(by: urlText) { urlText = shown }
                     }
             }
-            .frame(height: 28)
-            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
+            .frame(height: RequestBar.height)
+            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: RequestBar.cornerRadius))
             .overlay {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: RequestBar.cornerRadius)
                     .strokeBorder(isURLFocused ? Color.accentColor.opacity(0.6) : Color(nsColor: .separatorColor), lineWidth: isURLFocused ? 2 : 1)
             }
 
-            Group {
-                if editor.isRunning {
-                    Button("Cancel") { editor.cancel() }
-                        .help("Cancel Request (⌘.)")
-                } else {
-                    // ⌘↩ belongs to Request ▸ Send, so the shortcut has a single owner.
-                    Button("Send") { model.send(editor) }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!editor.canSend)
-                        .help("Send (⌘↩)")
+            if editor.isRunning {
+                Button("Cancel") { editor.cancel() }
+                    .buttonStyle(RequestBarButtonStyle(prominent: false))
+                    .help("Cancel Request (⌘.)")
+            } else {
+                // ⌘↩ belongs to Request ▸ Send, so the shortcut has a single owner; the button only shows it.
+                Button { model.send(editor) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("Send")
+                        if isSendHovered && editor.canSend {
+                            Text("⌘↩")
+                                .font(RequestBar.secondaryFont)
+                                .opacity(0.75)
+                                .transition(.opacity)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
+                .buttonStyle(RequestBarButtonStyle(prominent: true))
+                .disabled(!editor.canSend)
+                .help("Send (⌘↩)")
+                .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { isSendHovered = inside } }
             }
-            .controlSize(.large)
-            // Same width for Send and Cancel, so the URL field doesn't jump when a request starts.
-            .frame(minWidth: 72)
         }
         .alert("Custom Method", isPresented: $isEditingCustomMethod) {
             TextField("Method", text: $customMethod)
@@ -361,15 +370,19 @@ private struct RequestDetails: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("Section", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { tab in
-                    Text(title(for: tab)).tag(tab)
+        VStack(alignment: .leading, spacing: 6) {
+            // Text tabs on a hairline, the selected one underlined: the accent fill stays Send's alone.
+            HStack(spacing: 20 - 2 * SectionTab.focusInset) {
+                ForEach(Tab.allCases, id: \.self) { item in
+                    SectionTab(title: item.rawValue, count: count(for: item), isSelected: tab == item) { tab = item }
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            // The tabs' room for the focus ring, taken back so the first title starts at the margin.
+            .offset(x: -SectionTab.focusInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .bottom) { Hairline() }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Section")
 
             switch tab {
             case .params:
@@ -382,81 +395,129 @@ private struct RequestDetails: View {
         }
     }
 
-    private func title(for tab: Tab) -> String {
-        let count = switch tab {
-        case .params: http.query.filter(\.enabled).count
-        case .headers: http.headers.filter(\.enabled).count
-        case .body: 0
+    /// Rows that will be sent: enabled and not blank.
+    private func count(for tab: Tab) -> Int {
+        let rows = switch tab {
+        case .params: http.query
+        case .headers: http.headers
+        case .body: [KeyValue]()
         }
-        return count > 0 ? "\(tab.rawValue) (\(count))" : tab.rawValue
+        return rows.filter { $0.enabled && !($0.name.isEmpty && $0.value.isEmpty) }.count
+    }
+}
+
+private struct SectionTab: View {
+    let title: String
+    let count: Int
+    let isSelected: Bool
+    let select: () -> Void
+    @State private var isHovered = false
+
+    /// Room around the title so the keyboard focus ring doesn't touch it.
+    static let focusInset: CGFloat = 4
+
+    var body: some View {
+        Button(action: select) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(title)
+                    .foregroundStyle(isSelected || isHovered ? .primary : .secondary)
+                if count > 0 {
+                    Text(count, format: .number)
+                        .font(RequestBar.secondaryFont)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 6)
+            .overlay(alignment: .bottom) {
+                if isSelected {
+                    Rectangle().fill(.primary).frame(height: 2)
+                }
+            }
+            // Outside the underline, which stays as wide as the title.
+            .padding(.horizontal, Self.focusInset)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(title)
+        .accessibilityValue(count > 0 ? "\(count) \(count == 1 ? "item" : "items")" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
 /// Ordered, editable name/value rows; duplicates and disabled rows are kept. Rows are separated by
-/// hairlines only, without stripes or a bezel per cell; a disabled row is dimmed.
+/// hairlines only, without stripes or a bezel per cell; a disabled row is dimmed. A blank row always
+/// follows the last one (and is all there is when there are no rows): typing in it makes it a real row
+/// and a new blank row appears below, so adding needs no button and the empty state is the editor itself.
 struct KeyValueList: View {
     @Binding var rows: [KeyValue]
     let kind: String
     let fields: TemplateFields
+    /// The identity the blank row keeps when it becomes a real row, so its view (and the focused field
+    /// in it) carries over instead of being rebuilt mid-keystroke.
+    @State private var blankID = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Column titles only once there are columns to name.
+            // Column titles only once there are rows; the blank row's placeholders name the columns before that.
             if !rows.isEmpty {
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) {
-                        Color.clear.frame(width: Self.toggleWidth, height: 1)
-                        Text("Name").frame(maxWidth: .infinity, alignment: .leading).padding(.leading, Self.textLeading)
-                        Text("Value").frame(maxWidth: .infinity, alignment: .leading).padding(.leading, Self.textLeading)
-                        Color.clear.frame(width: Self.removeWidth, height: 1)
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 4)
-                    .accessibilityHidden(true)
-                    Hairline()
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: Self.toggleWidth, height: 1)
+                    Text("Key").frame(maxWidth: .infinity, alignment: .leading).padding(.leading, Self.textLeading)
+                    Text("Value").frame(maxWidth: .infinity, alignment: .leading).padding(.leading, Self.textLeading)
+                    Color.clear.frame(width: Self.removeWidth, height: 1)
                 }
-                // The plain list insets its rows by 8 pt on each side; the header and its line follow them.
-                .padding(.horizontal, Self.listInset)
+                .font(RequestBar.secondaryFont)
+                .foregroundStyle(.secondary)
+                .padding(.top, 4)
+                .padding(.bottom, 4)
+                .overlay(alignment: .bottom) { Hairline() }
+                .accessibilityHidden(true)
             }
 
-            if rows.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(kind == "Header" ? "No headers" : "No query parameters")
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Text(kind == "Header" ? "Add headers to send with this request." : "Add a parameter or enter it in the URL.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Self.listInset)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-                .accessibilityElement(children: .combine)
-            } else {
-                List {
-                    ForEach($rows) { $row in
-                        KeyValueRow(row: $row, kind: kind, fields: fields) { rows.removeAll { $0.id == row.id } }
-                            .listRowInsets(EdgeInsets())
-                            .listRowSeparator(.hidden)
+            List {
+                ForEach(rows + [blankRow]) { row in
+                    let isBlank = row.id == blankID
+                    KeyValueRow(row: binding(for: row.id), kind: kind, isBlankRow: isBlank, fields: fields) {
+                        rows.removeAll { $0.id == row.id }
                     }
-                    .onMove { rows.move(fromOffsets: $0, toOffset: $1) }
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .moveDisabled(isBlank)
                 }
-                .listStyle(.plain)
-                .alternatingRowBackgrounds(.disabled)
-                .scrollContentBackground(.hidden)
+                .onMove { rows.move(fromOffsets: $0, toOffset: min($1, rows.count)) }
             }
+            .listStyle(.plain)
+            .alternatingRowBackgrounds(.disabled)
+            .scrollContentBackground(.hidden)
+            // The plain list insets its rows by 8 pt on each side; undo it so the rows start at the
+            // margin of the URL bar and the tabs.
+            .padding(.horizontal, -Self.listInset)
+        }
+    }
 
-            Button("Add \(kind)", systemImage: "plus") { rows.append(KeyValue(name: "", value: "")) }
-                .buttonStyle(.borderless)
-                .padding(.top, 6)
-                .padding(.leading, Self.listInset)
+    private var blankRow: KeyValue {
+        var row = KeyValue(name: "", value: "")
+        row.id = blankID
+        return row
+    }
+
+    private func binding(for id: UUID) -> Binding<KeyValue> {
+        Binding {
+            rows.first { $0.id == id } ?? blankRow
+        } set: { row in
+            if let index = rows.firstIndex(where: { $0.id == id }) {
+                rows[index] = row
+            } else if id == blankID, !row.name.isEmpty || !row.value.isEmpty {
+                rows.append(row)
+                blankID = UUID()
+            }
         }
     }
 
     private static let listInset: CGFloat = 8
-    fileprivate static let toggleWidth: CGFloat = 28
+    fileprivate static let toggleWidth: CGFloat = 22
     fileprivate static let removeWidth: CGFloat = 28
     fileprivate static let cellInset: CGFloat = 6
     /// Where a cell's text starts: the cell inset plus the text view's inset (2) and line fragment padding (5) - 2.
@@ -466,6 +527,8 @@ struct KeyValueList: View {
 private struct KeyValueRow: View {
     @Binding var row: KeyValue
     let kind: String
+    /// The blank row after the last one: an inactive checkbox and no remove button until typing makes it a row.
+    let isBlankRow: Bool
     let fields: TemplateFields
     let remove: () -> Void
     @State private var focusedCell: Cell?
@@ -475,21 +538,31 @@ private struct KeyValueRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Toggle("Enabled", isOn: $row.enabled)
+            // The blank row shows a dimmed, inactive checkbox so it lines up with the rows above it and
+            // reads as the next row rather than as indented text.
+            Toggle("Enabled", isOn: isBlankRow ? .constant(false) : $row.enabled)
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(width: KeyValueList.toggleWidth)
+                .disabled(isBlankRow)
+                .opacity(isBlankRow ? 0.5 : 1)
+                // At the leading edge, so the checkbox lines up with the URL bar and the tabs.
+                .frame(width: KeyValueList.toggleWidth, alignment: .leading)
                 .accessibilityLabel("Send \(row.name.isEmpty ? kind.lowercased() : row.name)")
-            cell(.name, $row.name, label: "\(kind) name", placeholder: "Name")
+                .accessibilityHidden(isBlankRow)
+            cell(.name, $row.name, label: isBlankRow ? "New \(kind.lowercased()) name" : "\(kind) name", placeholder: "Key")
             Hairline(axis: .vertical).padding(.vertical, 6)
-            cell(.value, $row.value, label: "\(kind) value", placeholder: "Value")
-            Button("Remove \(kind)", systemImage: "minus.circle") { remove() }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .frame(width: KeyValueList.removeWidth)
-                // Shown on hover or while editing the row; it stays reachable by keyboard and VoiceOver.
-                .opacity(isHovered || focusedCell != nil ? 1 : 0)
+            cell(.value, $row.value, label: isBlankRow ? "New \(kind.lowercased()) value" : "\(kind) value", placeholder: "Value")
+            if isBlankRow {
+                Color.clear.frame(width: KeyValueList.removeWidth, height: 1)
+            } else {
+                Button("Remove \(kind)", systemImage: "minus.circle") { remove() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .frame(width: KeyValueList.removeWidth)
+                    // Shown on hover or while editing the row; it stays reachable by keyboard and VoiceOver.
+                    .opacity(isHovered || focusedCell != nil ? 1 : 0)
+            }
         }
         .padding(.vertical, 4)
         .overlay(alignment: .bottom) { Hairline() }
@@ -538,7 +611,7 @@ private struct BodyEditor: View {
             if case .text(let text, _) = http.body {
                 if !text.isEmpty, ["GET", "HEAD"].contains(http.method.uppercased()) {
                     Label("URLSession can't send a body with \(http.method.uppercased()). Choose another method or remove the body.", systemImage: "exclamationmark.triangle")
-                        .font(.callout)
+                        .font(RequestBar.secondaryFont)
                         .foregroundStyle(.orange)
                 }
                 fields.field(Binding(get: { text }, set: { setBodyText($0) }), label: "Request body", multiline: true)

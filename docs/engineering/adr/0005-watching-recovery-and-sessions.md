@@ -49,7 +49,7 @@ Collections are edited by Git, editors and Finder while Tavo is open. Moves and 
 - **Delete** moves the item to the Trash after a fingerprint check. It then closes its tabs and cancels its requests in flight; the confirmation names any unsaved changes.
 
 **Windows, tabs and session.**
-- Each window has an id (`WindowGroup(for: UUID.self)`) and a `WindowSession`: Xcode-like tabs with an italic preview tab, the selection, recently closed tabs and the inspector state. All are owned by `AppModel`.
+- Each window has an id (`WindowGroup(for: UUID.self)`) and a `WindowSession`: Xcode-like tabs with an italic preview tab, the selection, recently closed tabs and (until ADR 0007) the inspector state. All are owned by `AppModel`.
 - `session.json` (0600) holds the windows and the drafts: unsaved collection requests with their base fingerprints, and non-empty scratch requests. It is written about 1 s after a change, and again at quit.
 - At launch, windows claim the saved sessions, and windows left over are opened. **Nothing is sent.** A draft whose file changed or vanished while Tavo was closed opens in the conflict or deleted state. A draft whose collection is gone becomes a scratch request.
 - **Credentials and the session.** A literal credential typed into a header or query row is never written to `session.json`:

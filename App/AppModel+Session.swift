@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import TavoKit
 
-/// One window: its tabs, the selected one, recently closed tabs and the inspector.
+/// One window: its tabs, the selected one, recently closed tabs and the Environments and Variables sheet.
 @Observable
 final class WindowSession: Identifiable {
     struct Tab: Codable, Hashable {
@@ -16,7 +16,8 @@ final class WindowSession: Identifiable {
     var selection: SidebarItem?
     /// Most recent last; for Reopen Closed Tab.
     var closed: [SidebarItem] = []
-    var showsInspector = false
+    /// The Environments and Variables sheet, while it is open. Not restored at launch: it is modal.
+    var variablesManager: VariablesManagerRequest?
     /// A tab waiting for Save / Don't Save before it closes.
     var closing: SidebarItem?
 
@@ -24,9 +25,23 @@ final class WindowSession: Identifiable {
         self.id = id
     }
 
+    /// Opens the Environments and Variables sheet on a collection (nil: the current request's) and,
+    /// optionally, one of its scopes.
+    func showVariables(collection: UUID? = nil, scope: VariableScope? = nil) {
+        variablesManager = VariablesManagerRequest(collection: collection, scope: scope)
+    }
+
     func pin(_ item: SidebarItem) {
         if let index = tabs.firstIndex(where: { $0.item == item }), tabs[index].isPreview { tabs[index].isPreview = false }
     }
+}
+
+/// What the Environments and Variables sheet opens on.
+struct VariablesManagerRequest: Identifiable {
+    let id = UUID()
+    /// Nil: the collection of the window's current request.
+    var collection: UUID?
+    var scope: VariableScope?
 }
 
 /// What is restored at the next launch: windows, tabs and unsaved drafts. Credential values typed into
@@ -36,7 +51,7 @@ struct SessionFile: Codable {
         var id: UUID
         var tabs: [WindowSession.Tab]
         var selection: SidebarItem?
-        var showsInspector: Bool
+        // Files written before the sheet replaced the inspector also have `showsInspector`; it is ignored.
     }
 
     struct Draft: Codable {
@@ -75,7 +90,6 @@ extension AppModel {
             let window = pendingWindows.remove(at: saved)
             session.tabs = window.tabs.filter { editor(for: $0.item) != nil }
             session.selection = session.tabs.contains { $0.item == window.selection } ? window.selection : session.tabs.last?.item
-            session.showsInspector = window.showsInspector
         }
         if session.tabs.isEmpty {
             let open = Set(sessions.flatMap { $0.tabs.map(\.item) })
@@ -164,7 +178,7 @@ extension AppModel {
     /// The session as it would be written now.
     func makeSessionFile() -> SessionFile {
         let windows = sessions.map {
-            SessionFile.Window(id: $0.id, tabs: $0.tabs, selection: $0.selection, showsInspector: $0.showsInspector)
+            SessionFile.Window(id: $0.id, tabs: $0.tabs, selection: $0.selection)
         }
         let requestItems = editors.keys.filter { if case .request = $0 { true } else { false } }
             .sorted { "\($0)" < "\($1)" }

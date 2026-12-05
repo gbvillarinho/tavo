@@ -30,7 +30,6 @@ struct SessionTests {
         model.open(a, in: session, preview: false)
         try #require(model.editor(for: a)).draft.http.method = "PUT"
         model.open(b, in: session, preview: true)
-        session.showsInspector = true
         try model.writeSession()
 
         let relaunched = await relaunch(sandbox)
@@ -39,7 +38,6 @@ struct SessionTests {
         #expect(restored.tabs == session.tabs)
         #expect(restored.tabs.map(\.isPreview) == [false, false, true])
         #expect(restored.selection == b)
-        #expect(restored.showsInspector)
         let draft = try #require(relaunched.editor(for: a))
         #expect(draft.draft.http.method == "PUT")
         #expect(draft.hasUnsavedChanges)

@@ -158,6 +158,52 @@ extension AppModel {
         return await saveBindings(updated, scope: scope, in: collection)
     }
 
+    // MARK: Editing a reference in place
+
+    /// The plain-text value a request sends for `name` and where it comes from, so it can be edited
+    /// beside the request: the binding, its scope and whether the value is this Mac's override. Nil for
+    /// secrets, dynamic and temporary values, and names that nothing defines.
+    struct EditableSource: Equatable {
+        var binding: VariableBinding
+        var scope: VariableScope
+        var isLocalOverride: Bool
+        var value: String
+    }
+
+    func editableSource(of name: String, for editor: RequestEditor) -> EditableSource? {
+        let collection = variableCollection(for: editor)
+        guard let definition = variableContext(for: editor).definitions(named: name).first(where: \.enabled),
+              let id = definition.bindingID, case .text(let value) = definition.value else { return nil }
+        let scope: VariableScope
+        switch definition.source {
+        case .global: scope = .global
+        case .collection: scope = .collection
+        case .environment:
+            // Only the selected environment supplies values.
+            guard let environment = collection?.activeEnvironment else { return nil }
+            scope = .environment(environment)
+        case .temporary: return nil
+        }
+        guard let binding = bindings(scope, in: collection).first(where: { $0.id == id }) else { return nil }
+        return EditableSource(binding: binding, scope: scope, isLocalOverride: definition.isLocalOverride, value: value)
+    }
+
+    /// Writes a new value where `source` says it comes from: this Mac's override when that is what is
+    /// sent, otherwise the shared binding (asking first when it looks like a credential, as anywhere else).
+    @discardableResult
+    func setValue(_ value: String, of source: EditableSource, in collection: WorkspaceCollection?) async -> Bool {
+        guard value != source.value else { return true }
+        if source.isLocalOverride {
+            guard let collection else { return false }
+            setOverride(value, for: source.binding, in: collection)
+            return true
+        }
+        var all = bindings(source.scope, in: collection)
+        guard let index = all.firstIndex(where: { $0.id == source.binding.id }), all[index].literal != nil else { return false }
+        all[index].value = .literal(value)
+        return await saveBindings(all, scope: source.scope, in: collection)
+    }
+
     // MARK: Environment selection
 
     /// Collection-wide: every window and request of the collection uses it from the next Send.
