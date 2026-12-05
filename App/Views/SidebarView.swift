@@ -132,6 +132,8 @@ struct SidebarView: View {
                         Divider()
                         Button("Rename Collection…") { newName = collection.name; renaming = .collection(collection) }
                             .disabled(collection.snapshot == nil)
+                        Button("Edit Variables…") { session.showVariables(collection: collection.id) }
+                            .disabled(collection.snapshot == nil)
                         Divider()
                         Button("Show in Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: collection.path)])

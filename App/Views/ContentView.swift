@@ -65,11 +65,7 @@ private struct WindowContent: View {
                         .id(item)
                         .focusedSceneValue(\.activeEditor, editor)
                 } else {
-                    ContentUnavailableView(
-                        "No Request Selected",
-                        systemImage: "arrow.left.arrow.right",
-                        description: Text("Choose a request in the sidebar, or press ⌘T for a new one.")
-                    )
+                    EmptyRequestView(session: session)
                 }
             }
             .toolbar {
@@ -105,6 +101,59 @@ private struct WindowContent: View {
         guard let editor = model.openEditor(for: item) else { return }
         await model.save(editor)
         if !editor.hasUnsavedChanges { model.close(editor.item, in: session) }
+    }
+}
+
+/// Actions for an empty tab bar; the first launch still opens a scratch request directly.
+private struct EmptyRequestView: View {
+    @Environment(AppModel.self) private var model
+    let session: WindowSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Image(systemName: "arrow.left.arrow.right")
+                .font(.system(size: 32, weight: .light))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Start a request")
+                    .font(.title2.weight(.medium))
+                Text("Create a request or open a collection to get started.")
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 0) {
+                action("New Request", shortcut: "⌘N") { model.newTab(in: session) }
+                action("Open Collection…", shortcut: "⌘O") {
+                    Task {
+                        if let collection = await model.presentOpenPanel(), let first = collection.snapshot?.requests.first {
+                            model.open(.request(collection: collection.id, request: first.id), in: session, preview: true)
+                        }
+                    }
+                }
+                if !session.closed.isEmpty {
+                    action("Reopen Closed Tab", shortcut: "⇧⌘T") { model.reopenClosedTab(in: session) }
+                }
+            }
+        }
+        .frame(width: 340, alignment: .leading)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func action(_ title: String, shortcut: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            HStack {
+                Text(title)
+                Spacer(minLength: 20)
+                Text(shortcut).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .frame(minHeight: 36)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help("\(title) (\(shortcut))")
     }
 }
 

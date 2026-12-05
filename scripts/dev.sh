@@ -60,6 +60,12 @@ build() {
   plutil -replace CFBundleExecutable -string Tavo $plist
   plutil -replace CFBundleIdentifier -string dev.tavo.local $plist
   plutil -replace CFBundleName -string "Tavo (dev)" $plist
+  # The asset catalog needs actool (Xcode); iconutil builds the same icon from its PNGs.
+  local iconset=$ROOT/build/AppIcon.iconset
+  rm -rf $iconset && mkdir -p $iconset $APP/Contents/Resources
+  cp $ROOT/App/Assets.xcassets/AppIcon.appiconset/*.png $iconset/
+  iconutil -c icns -o $APP/Contents/Resources/AppIcon.icns $iconset
+  plutil -replace CFBundleIconFile -string AppIcon $plist
   codesign --force --sign - $APP 2>/dev/null
   echo "Built $APP"
 }

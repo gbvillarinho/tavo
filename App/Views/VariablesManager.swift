@@ -52,10 +52,7 @@ struct VariablesManager: View {
                     // Below the list, as in other macOS lists: a button in a sidebar section header is
                     // out of reach of the keyboard and VoiceOver.
                     HStack {
-                        Button("New Environment", systemImage: "plus") {
-                            newEnvironmentName = ""
-                            addingEnvironment = true
-                        }
+                        Button("New Environment", systemImage: "plus", action: startNewEnvironment)
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .help("New Environment")
@@ -139,6 +136,11 @@ struct VariablesManager: View {
 
     // MARK: Scopes
 
+    private func startNewEnvironment() {
+        newEnvironmentName = ""
+        addingEnvironment = true
+    }
+
     private func scopeList(_ collection: WorkspaceCollection?) -> some View {
         List(selection: $selection) {
             if let collection {
@@ -155,9 +157,10 @@ struct VariablesManager: View {
                         Task { await model.moveEnvironment(environments[index], to: to > index ? to - 1 : to, in: collection) }
                     }
                     if environments.isEmpty {
-                        Text("No environments yet")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        // The + below the list is far from an empty section, so offer the action here too.
+                        Button("New Environment…", systemImage: "plus", action: startNewEnvironment)
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.tint)
                             .selectionDisabled()
                     }
                 } header: {
