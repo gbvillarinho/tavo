@@ -1,53 +1,5 @@
 import AppKit
 
-/// Colors of the Vesper theme (github.com/raunofreiberg/vesper), used by the request body editor and the
-/// response body. Vesper is dark only, so these surfaces stay dark in Light Mode too.
-enum Vesper {
-    static let background = NSColor(srgbHex: 0x101010)
-    static let foreground = NSColor.white
-    /// Keys, numbers and booleans.
-    static let orange = NSColor(srgbHex: 0xFFC799)
-    static let string = NSColor(srgbHex: 0x99FFE4)
-    /// Brackets.
-    static let punctuation = NSColor(srgbHex: 0xA0A0A0)
-    static let invalid = NSColor(srgbHex: 0xFF8080)
-    static let selection = NSColor.white.withAlphaComponent(0x25 / 255)
-    static let border = NSColor.white.withAlphaComponent(0.08)
-
-    static func color(for kind: JSONToken.Kind) -> NSColor {
-        switch kind {
-        case .key, .number, .boolean: orange
-        case .string: string
-        case .null: foreground
-        case .punctuation: punctuation
-        }
-    }
-
-    /// Dark appearance, background, selection and caret for a code text view and its scroll view.
-    @MainActor static func style(_ textView: NSTextView, in scrollView: NSScrollView) {
-        scrollView.appearance = NSAppearance(named: .darkAqua)
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = background
-        scrollView.borderType = .noBorder
-        scrollView.wantsLayer = true
-        scrollView.layer?.cornerRadius = 6
-        scrollView.layer?.borderWidth = 1
-        scrollView.layer?.borderColor = border.cgColor
-        textView.drawsBackground = true
-        textView.backgroundColor = background
-        textView.textColor = foreground
-        textView.insertionPointColor = foreground
-        textView.selectedTextAttributes = [.backgroundColor: selection]
-        textView.textContainerInset = NSSize(width: 8, height: 8)
-    }
-}
-
-private extension NSColor {
-    convenience init(srgbHex hex: UInt32) {
-        self.init(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
-}
-
 /// One change made by the body editor's typing aids: replace `range` with `replacement`, then select `selection`.
 nonisolated struct CodeEdit: Equatable {
     var range: NSRange
@@ -155,6 +107,32 @@ nonisolated enum CodeEditing {
             if spaces > 0 { return String(line.dropFirst(min(spaces, indentUnit.count))) }
             return line.first == "\t" ? String(line.dropFirst()) : line
         }
+    }
+
+    /// The bracket just before the cursor (or else just after it) and its partner, for highlighting. Brackets in
+    /// strings don't count; strings end at the line, as the JSON coloring has them. Nil when there is no partner.
+    static func matchingBrackets(in text: String, at cursor: Int) -> (NSRange, NSRange)? {
+        let units = Array(text.utf16)
+        let targets = [cursor - 1, cursor].filter(units.indices.contains)
+        let closerFor: [UInt16: UInt16] = [123: 125, 91: 93, 40: 41] // { } [ ] ( )
+        var partner: [Int: Int] = [:]
+        var open: [Int] = []
+        var inString = false
+        var escaped = false
+        for (index, unit) in units.enumerated() {
+            if inString {
+                if escaped { escaped = false } else if unit == 92 { escaped = true } else if unit == 34 || unit == 10 || unit == 13 { inString = false }
+            } else if unit == 34 {
+                inString = true
+            } else if closerFor[unit] != nil {
+                open.append(index)
+            } else if let last = open.last, closerFor[units[last]] == unit {
+                open.removeLast()
+                if targets.contains(last) || targets.contains(index) { (partner[last], partner[index]) = (index, last) }
+            }
+        }
+        guard let target = targets.first(where: { partner[$0] != nil }), let other = partner[target] else { return nil }
+        return (NSRange(location: min(target, other), length: 1), NSRange(location: max(target, other), length: 1))
     }
 
     private static func reindentLines(in source: NSString, selection: NSRange, _ transform: (String) -> String) -> CodeEdit {

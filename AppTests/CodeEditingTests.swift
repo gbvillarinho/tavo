@@ -84,4 +84,32 @@ struct CodeEditingTests {
         #expect(result("|    a\n  b\n|c", { CodeEditing.outdent(in: $0, selection: $1) }) == "|  a\nb|\nc")
         #expect(result("x|", { CodeEditing.outdent(in: $0, selection: $1) }) == "|x|")
     }
+
+    /// The cursor is `|`; returns the text with the two matched brackets wrapped in `‹›`, or nil.
+    private func matched(_ marked: String) -> String? {
+        let (text, selection) = split(marked)
+        guard let (open, close) = CodeEditing.matchingBrackets(in: text, at: selection.location) else { return nil }
+        return ((text as NSString).replacingCharacters(in: close, with: "‹" + (text as NSString).substring(with: close) + "›") as NSString)
+            .replacingCharacters(in: open, with: "‹" + (text as NSString).substring(with: open) + "›")
+    }
+
+    @Test func theBracketAtTheCursorIsMatchedWithItsPartner() {
+        #expect(matched(#"{"a": [1, 2]|}"#) == #"{"a": ‹[›1, 2‹]›}"#)
+        #expect(matched(#"|{"a": [1]}"#) == #"‹{›"a": [1]‹}›"#)
+        // Before the cursor wins over after it.
+        #expect(matched("[]|{}") == "‹[›‹]›{}")
+        // Brackets in strings are not counted, and a string ends at the line.
+        #expect(matched(#"{"x": "}"|}"#) == #"‹{›"x": "}"‹}›"#)
+        #expect(matched("{\"a\n[|]") == "{\"a\n‹[›‹]›")
+        #expect(matched(#"{"a": 1|"#) == nil)
+        #expect(matched("{|") == nil)
+        #expect(matched("ab|c") == nil)
+    }
+
+    @Test func lineNumbersCountEveryKindOfLineBreak() {
+        #expect(LineNumberRuler.lineNumber(in: "", at: 0) == 1)
+        #expect(LineNumberRuler.lineNumber(in: "a\nb\r\nc\rd", at: 8) == 4)
+        #expect(LineNumberRuler.lineNumber(in: "a\r\nb", at: 2) == 2)
+        #expect(LineNumberRuler.lineNumber(in: "a\nb", at: 1) == 1)
+    }
 }

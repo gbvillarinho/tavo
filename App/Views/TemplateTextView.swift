@@ -35,7 +35,7 @@ struct TemplateTextView: NSViewRepresentable {
     var details: ((String) -> AnyView)?
     /// The selected text, and how to replace it with a reference once the variable exists.
     var onCreateVariable: ((String, @escaping (String) -> Void) -> Void)?
-    /// A multiline code field (the body): Vesper colors and typing aids; `.json` also colors JSON.
+    /// A multiline code field (the body): code surface, line numbers and typing aids; `.json` also colors JSON.
     var code: CodeStyle?
 
     enum CodeStyle: Equatable { case plain, json }
@@ -63,7 +63,7 @@ struct TemplateTextView: NSViewRepresentable {
         textView.isCodeEditor = multiline && code != nil
         textView.setAccessibilityLabel(accessibilityLabel)
 
-        let scrollView = NSScrollView()
+        let scrollView = textView.isCodeEditor ? CodeScrollView() : NSScrollView()
         scrollView.documentView = textView
         scrollView.borderType = bordered ? .bezelBorder : .noBorder
         scrollView.drawsBackground = bordered
@@ -72,7 +72,7 @@ struct TemplateTextView: NSViewRepresentable {
             textView.isVerticallyResizable = true
             textView.autoresizingMask = [.width]
             textView.textContainer?.widthTracksTextView = true
-            if textView.isCodeEditor { Vesper.style(textView, in: scrollView) }
+            (scrollView as? CodeScrollView)?.configure(textView)
         } else {
             // One line that scrolls sideways, like a text field.
             scrollView.hasVerticalScroller = false
@@ -142,14 +142,14 @@ struct TemplateTextView: NSViewRepresentable {
             storage.beginEditing()
             storage.removeAttribute(.underlineStyle, range: full)
             storage.removeAttribute(.toolTip, range: full)
-            storage.addAttribute(.foregroundColor, value: code == nil ? NSColor.textColor : Vesper.foreground, range: full)
+            storage.addAttribute(.foregroundColor, value: code == nil ? NSColor.textColor : CodeTheme.foreground, range: full)
             if code == .json {
-                for token in JSONToken.scan(string) { storage.addAttribute(.foregroundColor, value: Vesper.color(for: token.kind), range: token.range) }
+                for token in JSONToken.scan(string) { storage.addAttribute(.foregroundColor, value: CodeTheme.color(for: token.kind), range: token.range) }
             }
             for (token, info) in zip(tokens, infos) {
                 let range = NSRange(token.range, in: string)
                 let problem = info.status == .problem
-                let color: NSColor = code == nil ? (problem ? .systemRed : .controlAccentColor) : (problem ? Vesper.invalid : Vesper.foreground)
+                let color: NSColor = problem ? .systemRed : .controlAccentColor
                 storage.addAttributes([
                     .foregroundColor: color,
                     // The underline style, not only the color, tells resolved and unresolved apart.
@@ -222,6 +222,43 @@ final class TemplateNSTextView: NSTextView {
 
     override func deleteBackward(_ sender: Any?) {
         if isCodeEditor, let edit = CodeEditing.deleteBackward(in: string, selection: selectedRange()) { apply(edit) } else { super.deleteBackward(sender) }
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        guard isCodeEditor else { return }
+        needsDisplay = true // the current line's highlight
+        highlightMatchingBrackets()
+    }
+
+    /// The bracket at the cursor and its partner get a background, kept out of the text (temporary attributes).
+    private func highlightMatchingBrackets() {
+        guard let layoutManager else { return }
+        layoutManager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: (string as NSString).length))
+        guard selectedRange().length == 0, !hasMarkedText(),
+              let (open, close) = CodeEditing.matchingBrackets(in: string, at: selectedRange().location) else { return }
+        layoutManager.addTemporaryAttribute(.backgroundColor, value: CodeTheme.matchingBracket, forCharacterRange: open)
+        layoutManager.addTemporaryAttribute(.backgroundColor, value: CodeTheme.matchingBracket, forCharacterRange: close)
+    }
+
+    /// The line with the cursor is shaded while the editor has focus.
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard isCodeEditor, window?.firstResponder === self, selectedRange().length == 0,
+              let layoutManager, let textContainer else { return }
+        let location = selectedRange().location
+        let length = (string as NSString).length
+        var line: NSRect
+        if location >= length, layoutManager.extraLineFragmentTextContainer === textContainer {
+            line = layoutManager.extraLineFragmentRect
+        } else if length > 0 {
+            line = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(location, length - 1)), effectiveRange: nil)
+        } else { return }
+        line.origin.y += textContainerOrigin.y
+        line.origin.x = 0
+        line.size.width = bounds.width
+        CodeTheme.currentLine.setFill()
+        line.intersection(rect).fill(using: .sourceOver)
     }
 
     /// Goes through shouldChangeText and didChangeText, so the change can be undone and reaches the binding.
@@ -407,6 +444,7 @@ final class TemplateNSTextView: NSTextView {
 
     override func resignFirstResponder() -> Bool {
         let accepted = super.resignFirstResponder()
+        if isCodeEditor { needsDisplay = true }
         if accepted { reportFocus(false) }
         return accepted
     }

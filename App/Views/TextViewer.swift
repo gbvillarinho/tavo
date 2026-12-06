@@ -40,14 +40,20 @@ struct TextViewer: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSTextView.scrollableTextView()
-        let textView = scrollView.documentView as! NSTextView
+        // TextKit 1, which the line numbers read.
+        let textView = NSTextView(usingTextLayoutManager: false)
+        textView.isVerticallyResizable = true
+        textView.autoresizingMask = [.width]
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        let scrollView = CodeScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.documentView = textView
         textView.isEditable = false
         textView.isSelectable = true
         textView.isRichText = false
         textView.usesFindBar = true
-        textView.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        Vesper.style(textView, in: scrollView)
+        scrollView.configure(textView)
         textView.setAccessibilityLabel("Response body")
         return scrollView
     }
@@ -58,12 +64,13 @@ struct TextViewer: NSViewRepresentable {
             context.coordinator.tokens = tokens
             let storage = textView.textStorage!
             storage.setAttributedString(NSAttributedString(string: text, attributes: [
-                .font: NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular),
-                .foregroundColor: Vesper.foreground
+                .font: CodeTheme.font,
+                .foregroundColor: CodeTheme.foreground
             ]))
             for token in tokens {
-                storage.addAttribute(.foregroundColor, value: Vesper.color(for: token.kind), range: token.range)
+                storage.addAttribute(.foregroundColor, value: CodeTheme.color(for: token.kind), range: token.range)
             }
+            (scrollView.verticalRulerView as? LineNumberRuler)?.textWasReplaced()
         }
         scrollView.hasHorizontalScroller = !wrap
         textView.isHorizontallyResizable = !wrap
