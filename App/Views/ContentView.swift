@@ -55,7 +55,7 @@ private struct WindowContent: View {
         let editor = session.selection.flatMap(model.editor(for:))
         NavigationSplitView {
             SidebarView(session: session)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 240)
         } detail: {
             VStack(spacing: 0) {
                 TabBar(session: session)
