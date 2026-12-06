@@ -22,6 +22,8 @@ final class WindowSession: Identifiable {
     var closing: SidebarItem?
     /// The export sheet, while it is open.
     var exporting: ExportRequest?
+    /// The import sheet, while it is open.
+    var importing: ImportSheetRequest?
 
     init(id: UUID) {
         self.id = id

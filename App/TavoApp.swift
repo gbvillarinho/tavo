@@ -132,6 +132,23 @@ struct TavoCommands: Commands {
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
             .disabled(folderTarget == nil || session?.exporting != nil)
+            Button("Import…") {
+                if let session, let source = model.chooseImportSource() {
+                    session.importing = ImportSheetRequest(source: source, collection: folderTarget?.0.id)
+                }
+            }
+            .keyboardShortcut("i", modifiers: [.command, .shift])
+            .disabled(session == nil || session?.importing != nil)
+            Button("Import from Clipboard") {
+                guard let session else { return }
+                if let source = model.clipboardImportSource() {
+                    session.importing = ImportSheetRequest(source: source, collection: folderTarget?.0.id)
+                } else {
+                    model.alertMessage = "The clipboard has no text to import."
+                }
+            }
+            .keyboardShortcut("i", modifiers: [.command, .shift, .option])
+            .disabled(session == nil || session?.importing != nil)
         }
         CommandGroup(after: .sidebar) {
             Button("Environments and Variables…") { session?.showVariables() }

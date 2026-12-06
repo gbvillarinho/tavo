@@ -208,9 +208,10 @@ struct TemplateFields {
     }
 
     func field(_ text: Binding<String>, label: String, placeholder: String = "", multiline: Bool = false, bordered: Bool = true,
-               code: TemplateTextView.CodeStyle? = nil, onSubmit: @escaping () -> Void = {}, onFocusChange: ((Bool) -> Void)? = nil) -> TemplateTextView {
+               code: TemplateTextView.CodeStyle? = nil, onSubmit: @escaping () -> Void = {}, onFocusChange: ((Bool) -> Void)? = nil,
+               onPaste: ((String) -> (() -> Void)?)? = nil) -> TemplateTextView {
         TemplateTextView(text: text, multiline: multiline, bordered: bordered, placeholder: placeholder, accessibilityLabel: label, info: info, names: names,
-                         onSubmit: onSubmit, onFocusChange: onFocusChange, details: details, onCreateVariable: createVariable, code: code)
+                         onSubmit: onSubmit, onFocusChange: onFocusChange, details: details, onCreateVariable: createVariable, code: code, onPaste: onPaste)
     }
 }
 
@@ -336,7 +337,8 @@ private struct RequestLine: View {
 
                 fields.field(Binding(get: { urlText }, set: { urlText = $0; editor.setDisplayURL($0) }), label: "Request URL",
                              placeholder: "{{HOST}}/books", bordered: false,
-                             onSubmit: { model.send(editor) }, onFocusChange: { isURLFocused = $0 })
+                             onSubmit: { model.send(editor) }, onFocusChange: { isURLFocused = $0 },
+                             onPaste: { model.pasteCurlCommand($0, into: editor) })
                     .padding(.horizontal, 6)
                     .onChange(of: editor.displayURL, initial: true) { _, shown in
                         if !editor.isShown(by: urlText) { urlText = shown }

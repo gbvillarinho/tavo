@@ -1,0 +1,29 @@
+info:
+  name: Create product
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/products"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Lamp",
+        "price": {{price}}
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: bru.setVar("price", 10);
+    - type: tests
+      code: test("ok", () => {});
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -5,3 +5,4 @@ Use sequential `0001-short-name.md` etc. Each: status (proposed/accepted/superse
 - [0006 Default collection location](0006-default-collection-location.md)
 - [0007 Environments and Variables in a sheet](0007-environments-and-variables-sheet.md)
 - [0008 Collection and environment export](0008-collection-and-environment-export.md) (proposed)
+- [0009 Import](0009-import.md) (proposed)

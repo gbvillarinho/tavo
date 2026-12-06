@@ -41,4 +41,33 @@ Legend: **L** lossless, **C** converted with the same meaning, **W** written wit
 | Literal `\{{` text | L | W ambiguous | W ambiguous | C (`{% raw %}`); fatal if impossible | written as sent |
 | Keychain values, overrides, globals | X | X | X | X | X |
 
-Formats checked: Bruno with its own 4.4.0 reader (opt-in test, `scripts/interop/bruno-reader.sh`). Postman (12.39.6 desktop shape) and Insomnia (format 4) only against their documented structures; their importers have not been run. Deferred: native ZIP, Insomnia v5, legacy `.bru`, OpenAPI, HAR, attachments, scripts and credential auth types.
+Formats checked: Bruno with its own 4.4.0 reader (opt-in test, `scripts/interop/bruno-reader.sh`). Postman (12.39.6 desktop shape) and Insomnia (format 4) only against their documented structures; their importers have not been run. Deferred for export: native ZIP, Insomnia v5, legacy `.bru`, attachments, scripts and credential auth types.
+
+## Import (implemented, ADR 0009)
+
+Import reads a file, a folder or clipboard text, detects the format from the content, and previews counts and findings before anything is written. Nothing in the input is run, fetched or sent. Recognized credentials become secret variables with Keychain values by default, or stay as text only when chosen (security finding). Recognition is heuristic. A new collection appears by one exclusive rename from a staged sibling. An import into an open collection adds one new folder (or one request) and its environments in one journaled operation, with fresh ids, distinct environment names and an explicit choice for collection variables with the same name.
+
+Legend: **L** kept, **C** converted with the same meaning, **W** imported with a lossy finding, **U** not imported (finding), **X** never imported.
+
+| Source | Tavo 1 | Bruno `.bru` / OpenCollection YAML | Postman v2.0 / v2.1 | Insomnia v4 / v5 | OpenAPI 3.0–3.1, Swagger 2.0 | HAR 1.2 | cURL |
+|---|---|---|---|---|---|---|---|
+| Hierarchy, order | L, ids kept | C; folders before requests, by `seq` | L | C (`metaSortKey` / `sortKey`) | C: one folder per first tag | flat, log order | one request |
+| Names, descriptions | L | C (`docs`) | L | L (`description` / `meta.description`) | C (summary or operationId, description) | C (method + host/path) | C |
+| Method, URL | L | L | L; path variables written into the URL | L; `pathParameters` written into the URL | C: `{{baseUrl}}` + path, `{{param}}` path variables | L (literal) | L; schemeless gets `http://` |
+| Query rows, duplicates, disabled | L | L | L | L | C: required or exemplified rows enabled | L (recorded encoding) | L |
+| Headers, duplicates, disabled | L | L; collection/folder headers prepended (W) | L | L; folder headers prepended (W) | C from parameters | L minus Host, Content-Length, pseudo-headers (info) | L |
+| Text, JSON, XML, form bodies | L | C | C (raw, urlencoded); disabled form fields W | C (`mimeType`, params) | C from examples only | L | C (`-d`, `--data-raw`, `--json`, `--data-urlencode`) |
+| GraphQL body | n/a | C (JSON POST) | C | C | n/a | n/a | n/a |
+| Multipart, file, binary bodies | n/a | U | U | U | U | U | U (`-F`, `-T`, `@file`) |
+| Auth none / inherit | L | L | L (`noauth` / absent) | L | C (`security: []`) | none | none |
+| Bearer, Basic, API key | n/a | C to header/query rows | C | C | C to rows referencing secret variables | n/a | C (`-u`, `--oauth2-bearer`) |
+| OAuth 2, Digest, AWS, NTLM… | n/a | U | U | U | W (OAuth 2 / OIDC as Bearer) | n/a | U |
+| Collection variables | L | L (disabled kept) | L | C (base environment, nested names flattened) | C (servers, path parameters, security) | none | none |
+| Environments | L | L (named by file) | C (companion files in an export folder) | C (sub-environments) | C (one per server) | none | none |
+| Secrets | L (names; values never in files) | C (`vars:secret`, `secret: true`), no value | C (`type: secret`) | C (`confidentialKeys`) | C (no value) | n/a | n/a |
+| Dynamic values | L | C (`$guid`, `$timestamp`, `$isoTimestamp`) | C | C (`{% uuid %}`, `{% now %}`) | n/a | n/a | n/a |
+| Other template tags, `process.env` | n/a | W | W | W (escaped as literal text) | n/a | n/a | n/a |
+| Scripts, tests, assertions, examples | n/a | X (finding) | X (finding) | X (finding) | n/a | X | n/a |
+| Saved responses, cookies, timings | n/a | U | U (info) | U (info) | n/a | U (info) | n/a |
+
+How each version was checked is in ADR 0009. Postman and Insomnia fixtures were written from their documented structures; neither application was run to produce them.

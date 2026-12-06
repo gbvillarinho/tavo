@@ -16,7 +16,7 @@ enum InsomniaExport {
             .object([
                 ("_id", .string(workspaceID)), ("_type", .string("workspace")), ("parentId", .null),
                 ("name", .string(source.scope.includesCollectionContent ? content.manifest.name : "\(content.manifest.name) Environments")),
-                ("description", .string("")), ("scope", .string("collection")),
+                ("description", .string(source.scope.includesCollectionContent ? content.manifest.description : "")), ("scope", .string("collection")),
             ]),
         ]
         if !source.scope.includesCollectionContent {
@@ -46,7 +46,7 @@ enum InsomniaExport {
                         let id = "fld_" + hex(entry.id)
                         var members: [(String, ExportValue)] = [
                             ("_id", .string(id)), ("_type", .string("request_group")), ("parentId", .string(parentID)),
-                            ("name", .string(folder.name)), ("description", .string("")),
+                            ("name", .string(folder.name)), ("description", .string(folder.description)),
                             ("environment", .object([])), ("environmentPropertyOrder", .null), ("metaSortKey", sortKey),
                         ]
                         if folder.auth == .none { members.append(("authentication", .object([("type", .string("none"))]))) }
@@ -109,7 +109,7 @@ enum InsomniaExport {
         }
         return .object([
             ("_id", .string("req_" + hex(document.id))), ("_type", .string("request")), ("parentId", .string(parentID)),
-            ("name", .string(document.name)), ("description", .string("")),
+            ("name", .string(document.name)), ("description", .string(document.description)),
             ("url", .string(text(http.url, "URL"))), ("method", .string(http.method)),
             ("body", body), ("parameters", rows(http.query, kind: "query parameter")), ("headers", rows(http.headers, kind: "header")),
             ("authentication", document.auth == .none ? .object([("type", .string("none"))]) : .object([])),

@@ -49,6 +49,13 @@ struct SidebarView: View {
                         creatingCollection = true
                     }
                     Divider()
+                    Button("Import…", systemImage: "square.and.arrow.down") {
+                        if let source = model.chooseImportSource() { session.importing = ImportSheetRequest(source: source) }
+                    }
+                    Button("Import from Clipboard", systemImage: "doc.on.clipboard") {
+                        if let source = model.clipboardImportSource() { session.importing = ImportSheetRequest(source: source) }
+                        else { model.alertMessage = "The clipboard has no text to import." }
+                    }
                     Button("Open Collection…", systemImage: "folder") {
                         Task {
                             if let collection = await model.presentOpenPanel(), let first = collection.snapshot?.requests.first {

@@ -66,15 +66,7 @@ public enum Exporter {
         case .curl: try curlArtifact(source, content, values: curl, report: &report)
         }
 
-        // Most severe first, then grouped by entity (collection, environments, folders, requests), stable within.
-        let kindRank: [ExportEntity.Kind: Int] = [.collection: 0, .environment: 1, .folder: 2, .request: 3]
-        let findings = (source.findings + privacy + report.findings).enumerated().sorted { a, b in
-            let x = a.element, y = b.element
-            if x.severity != y.severity { return x.severity < y.severity }
-            if x.entity.kind != y.entity.kind { return kindRank[x.entity.kind]! < kindRank[y.entity.kind]! }
-            if x.entity.id != y.entity.id { return x.entity.name.localizedStandardCompare(y.entity.name) == .orderedAscending }
-            return a.offset < b.offset
-        }.map(\.element)
+        let findings = ExportFinding.ordered(source.findings + privacy + report.findings)
         let context = source.contextFolders.count
         return ExportPlan(
             source: source, format: format, redacted: redact, findings: findings, artifact: artifact,

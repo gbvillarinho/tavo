@@ -1,0 +1,29 @@
+opencollection: 1.0.0
+
+info:
+  name: Fixture Shop
+  version: "1"
+
+request:
+  headers:
+    - name: X-Client
+      value: fixture
+  auth:
+    type: bearer
+    token: "{{token}}"
+  variables:
+    - name: baseUrl
+      value: https://api.example.test
+    - name: legacyUrl
+      value: https://old.example.test
+      disabled: true
+
+docs:
+  content: Collection docs.
+  type: text/markdown
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git

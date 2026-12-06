@@ -37,6 +37,8 @@ struct TemplateTextView: NSViewRepresentable {
     var onCreateVariable: ((String, @escaping (String) -> Void) -> Void)?
     /// A multiline code field (the body): code surface, line numbers and typing aids; `.json` also colors JSON.
     var code: CodeStyle?
+    /// Offered pasted text first. Returns how to undo what it did if it took the text instead of the field.
+    var onPaste: ((String) -> (() -> Void)?)?
 
     enum CodeStyle: Equatable { case plain, json }
 
@@ -345,6 +347,15 @@ final class TemplateNSTextView: NSTextView {
         for subview in view.subviews {
             if let field = subview as? TemplateNSTextView, field.isSingleLine { fields.append(field) } else { collect(in: subview, into: &fields) }
         }
+    }
+
+    override func paste(_ sender: Any?) {
+        if let text = NSPasteboard.general.string(forType: .string), let undo = coordinator?.parent.onPaste?(text) {
+            undoManager?.registerUndo(withTarget: self) { _ in undo() }
+            undoManager?.setActionName("Paste cURL Command")
+            return
+        }
+        super.paste(sender)
     }
 
     /// A single-line field takes pasted line breaks as spaces, as a text field does.

@@ -558,7 +558,7 @@ extension AppModel {
                 // Keep an authorization scheme ("Bearer abc" → "Bearer {{authorization}}").
                 let parts = original.split(separator: " ", maxSplits: 1)
                 let hasScheme = parts.count == 2 && parts[0].count <= 12 && parts[0].allSatisfy(\.isLetter)
-                let name = Self.variableName(for: rows[index].name, avoiding: taken)
+                let name = Template.variableName(for: rows[index].name, avoiding: taken)
                 taken.insert(name)
                 created.append(VariableBinding(name: name, value: .literal(hasScheme ? String(parts[1]) : original)))
                 rows[index].value = (hasScheme ? "\(parts[0]) " : "") + "{{\(name)}}"
@@ -584,18 +584,6 @@ extension AppModel {
         var converted = pending
         converted.document = document
         return await commit(converted, from: editor)
-    }
-
-    /// A valid, unused variable name derived from a header or parameter name.
-    static func variableName(for field: String, avoiding taken: Set<String>) -> String {
-        var name = String(field.lowercased().map { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) ? $0 : "_" })
-        if !Template.isValidName(name) { name = "_" + name }
-        var candidate = name, suffix = 2
-        while taken.contains(candidate) {
-            candidate = "\(name)_\(suffix)"
-            suffix += 1
-        }
-        return candidate
     }
 }
 

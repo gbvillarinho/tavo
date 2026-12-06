@@ -1,0 +1,24 @@
+meta {
+  name: Upload avatar
+  type: http
+  seq: 1
+}
+
+put {
+  url: {{baseUrl}}/avatar
+  body: multipartForm
+  auth: oauth2
+}
+
+auth:oauth2 {
+  grant_type: client_credentials
+  access_token_url: https://auth.example.test/token
+  client_id: fixture-client
+  client_secret: fixture-client-secret
+  scope: avatar
+}
+
+body:multipart-form {
+  note: hello
+  file: @file(avatar.png)
+}

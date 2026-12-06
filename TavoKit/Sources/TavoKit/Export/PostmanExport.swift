@@ -43,6 +43,7 @@ enum PostmanExport {
             ("info", .object([
                 ("_postman_id", .string(content.manifest.id.uuidString.lowercased())),
                 ("name", .string(content.manifest.name)),
+            ] + described(content.manifest.description) + [
                 ("schema", .string(schema)),
             ])),
             ("item", .array(try items(in: nil, source, content, report: &report))),
@@ -67,6 +68,10 @@ enum PostmanExport {
 
     private static let noAuth = ExportValue.object([("type", .string("noauth"))])
 
+    private static func described(_ description: String) -> [(String, ExportValue)] {
+        description.isEmpty ? [] : [("description", .string(description))]
+    }
+
     private static func items(in parent: UUID?, _ source: ExportSource, _ content: ExportContent, report: inout ExportReport) throws -> [ExportValue] {
         try source.children(of: parent).compactMap { node in
             try Task.checkCancellation()
@@ -76,6 +81,7 @@ enum PostmanExport {
                 var members: [(String, ExportValue)] = [
                     ("id", .string(entry.id.uuidString.lowercased())),
                     ("name", .string(folder.name)),
+                ] + described(folder.description) + [
                     ("item", .array(try items(in: entry.id, source, content, report: &report))),
                 ]
                 if folder.auth == .none { members.append(("auth", noAuth)) }
@@ -129,7 +135,7 @@ enum PostmanExport {
         return .object([
             ("id", .string(document.id.uuidString.lowercased())),
             ("name", .string(document.name)),
-            ("request", .object(members)),
+            ("request", .object(members + described(document.description))),
             ("response", .array([])),
         ])
     }

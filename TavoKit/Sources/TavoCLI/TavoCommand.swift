@@ -11,7 +11,7 @@ struct TavoCommand: AsyncParsableCommand {
             Run `tavo help send` or `tavo help export` for each command's exit codes.
             """,
         version: tavoVersion,
-        subcommands: [Send.self, Export.self]
+        subcommands: [Send.self, Export.self, Import.self]
     )
 
     /// Same as the default entry point, except usage errors exit with 2 (ArgumentParser uses 64).

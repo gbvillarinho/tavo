@@ -1,0 +1,17 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-11-30T10:00:00.000Z",
+  "__export_source": "insomnia.desktop.app:v10.3.1",
+  "resources": [
+    { "_id": "req_b", "parentId": "fld_users", "modified": 1, "created": 1, "url": "{{ _.base }}/users/{{ _.userId }}", "name": "Get user", "description": "Reads one user.", "method": "GET", "body": {}, "parameters": [{ "name": "expand", "value": "roles", "disabled": false }, { "name": "debug", "value": "1", "disabled": true }], "headers": [{ "name": "Accept", "value": "application/json" }], "authentication": {}, "metaSortKey": -100, "isPrivate": false, "settingEncodeUrl": true, "_type": "request" },
+    { "_id": "req_a", "parentId": "wrk_1", "url": "{{ _.base }}/users", "name": "Create user", "description": "", "method": "POST", "body": { "mimeType": "application/json", "text": "{\"id\": \"{% uuid 'v4' %}\", \"at\": \"{% now 'iso-8601', '' %}\", \"name\": \"{{ _.name }}\"}" }, "parameters": [], "headers": [{ "name": "Content-Type", "value": "application/json" }], "authentication": { "type": "bearer", "token": "{{ _.token }}", "prefix": "" }, "metaSortKey": -200, "_type": "request", "preRequestScript": "insomnia.environment.set('x', 1);" },
+    { "_id": "fld_users", "parentId": "wrk_1", "name": "Users", "description": "User endpoints", "environment": { "scope": "users" }, "environmentPropertyOrder": null, "metaSortKey": -300, "authentication": { "type": "basic", "username": "{{ _.user }}", "password": "{{ _.pass }}" }, "_type": "request_group" },
+    { "_id": "req_c", "parentId": "fld_users", "url": "{{ _.base }}/users/search", "name": "Search", "method": "POST", "body": { "mimeType": "application/x-www-form-urlencoded", "params": [{ "name": "q", "value": "ada" }, { "name": "page", "value": "2", "disabled": true }] }, "parameters": [], "headers": [], "authentication": { "type": "apikey", "key": "X-Key", "value": "{{ _.apiKey }}", "addTo": "header" }, "metaSortKey": -50, "_type": "request" },
+    { "_id": "req_d", "parentId": "wrk_1", "url": "{{ _.base }}/chain", "name": "Chained", "method": "GET", "body": {}, "parameters": [], "headers": [{ "name": "X-Prev", "value": "{% response 'body', 'req_a', 'b64::JC5pZA==::46b', 'never', 60 %}" }], "authentication": { "type": "oauth2", "grantType": "client_credentials" }, "metaSortKey": -10, "_type": "request" },
+    { "_id": "wrk_1", "parentId": null, "name": "Fixture Insomnia", "description": "Workspace docs", "scope": "collection", "_type": "workspace" },
+    { "_id": "env_base", "parentId": "wrk_1", "name": "Base Environment", "data": { "base": "https://insomnia.example.test", "name": "Ada", "nested": { "host": "h.example.test" } }, "dataPropertyOrder": { "&": ["base", "name", "nested"] }, "color": null, "isPrivate": false, "metaSortKey": 1, "_type": "environment" },
+    { "_id": "env_dev", "parentId": "env_base", "name": "Dev", "data": { "token": "fixture-dev-token", "userId": "1" }, "dataPropertyOrder": { "&": ["userId", "token"] }, "color": "#7d69cb", "isPrivate": false, "metaSortKey": 2, "_type": "environment" },
+    { "_id": "jar_1", "parentId": "wrk_1", "name": "Default Jar", "cookies": [], "_type": "cookie_jar" }
+  ]
+}

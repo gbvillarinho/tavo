@@ -57,6 +57,7 @@ enum BrunoExport {
                         ("info", .object([("name", .string(folder.name)), ("type", .string("folder")), ("seq", .int(folderSeq))])),
                     ]
                     if folder.auth == .inherit { members.append(("request", .object([("auth", .string("inherit"))]))) }
+                    if !folder.description.isEmpty { members.append(("docs", docs(folder.description))) }
                     files.append(("\(path)/folder.yml", ExportValue.object(members).yaml))
                     try walk(entry.id, directory: path)
                 case .request(let entry):
@@ -86,7 +87,13 @@ enum BrunoExport {
                 variable(binding, value: report.translate(binding.literal ?? "", dialect: dialect, entity: entity, field: "collection variable “\(binding.name)”"))
             }))])))
         }
+        if !content.manifest.description.isEmpty { members.append(("docs", docs(content.manifest.description))) }
         return .object(members)
+    }
+
+    /// Collection and folder docs, as Bruno 4.4.0 writes them.
+    private static func docs(_ text: String) -> ExportValue {
+        .object([("content", .string(text)), ("type", .string("text/markdown"))])
     }
 
     private static func variable(_ binding: VariableBinding, value: String) -> ExportValue {
@@ -146,10 +153,12 @@ enum BrunoExport {
         if let body { details.append(("body", body)) }
         if document.auth == .inherit { details.append(("auth", .string("inherit"))) }
 
-        return .object([
+        var request: [(String, ExportValue)] = [
             ("info", .object([("name", .string(document.name)), ("type", .string("http")), ("seq", .int(seq))])),
             ("http", .object(details)),
-        ])
+        ]
+        if !document.description.isEmpty { request.append(("docs", .string(document.description))) }
+        return .object(request)
     }
 
     private static func environmentFiles(_ environments: [EnvironmentDocument], report: inout ExportReport) throws -> [(fileName: String, data: Data)] {

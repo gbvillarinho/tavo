@@ -69,7 +69,7 @@ enum ExportPrivacy {
     }
 
     /// Why a value in a field named `name` must not be shared as is, or `nil`.
-    private static func classify(name: String, value: String) -> (code: String, reason: String)? {
+    static func classify(name: String, value: String) -> (code: String, reason: String)? {
         guard !value.isEmpty else { return nil }
         if CredentialPatterns.matches(value) {
             return ("credential-detected", "It contains text that looks like a credential.")
@@ -116,12 +116,22 @@ enum ExportPrivacy {
             }
         }
 
+        // Descriptions are free text: only recognizable credentials and private paths are flagged.
+        func reviewDescription(_ text: String, entity: ExportEntity) -> Bool {
+            guard CredentialPatterns.matches(text) || CredentialPatterns.containsMachinePath(text) else { return false }
+            note("credential-detected", entity, "description",
+                 "The description contains text that looks like a credential or a private path. The redacted copy leaves it empty.")
+            return true
+        }
+
         let collection = source.collectionEntity
         if source.scope.includesCollectionContent {
             if let name = reviewName(content.manifest.name, kind: .collection, id: content.manifest.id) { redacted.manifest.name = name }
+            if reviewDescription(content.manifest.description, entity: collection) { redacted.manifest.description = "" }
             reviewBindings(&redacted.manifest.variables, entity: collection, scope: "collection")
             for (id, folder) in content.folders.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
                 if let name = reviewName(folder.name, kind: .folder, id: id) { redacted.folders[id]?.name = name }
+                if reviewDescription(folder.description, entity: ExportEntity(kind: .folder, id: id, name: folder.name)) { redacted.folders[id]?.description = "" }
             }
         }
         for index in redacted.environments.indices {
@@ -134,6 +144,7 @@ enum ExportPrivacy {
             guard var document = content.requests[request.id] else { continue }
             let entity = ExportEntity(kind: .request, id: document.id, name: document.name)
             if let name = reviewName(document.name, kind: .request, id: document.id) { document.name = name }
+            if reviewDescription(document.description, entity: entity) { document.description = "" }
             document.http = reviewRequest(document.http, entity: entity, note: note)
             redacted.requests[request.id] = document
         }
@@ -206,11 +217,11 @@ enum ExportPrivacy {
         return ""
     }
 
-    private struct BodyField { var code: String; var label: String; var reason: String }
+    struct BodyField { var code: String; var label: String; var reason: String }
 
     /// Credential-like fields in a text body, found without parsing or reserializing it, so a body
     /// without findings is written byte for byte.
-    private static func bodyCredentialFields(_ text: String, contentType: String) -> [BodyField] {
+    static func bodyCredentialFields(_ text: String, contentType: String) -> [BodyField] {
         var fields: [BodyField] = []
         var seen = Set<String>()
         func add(_ code: String, _ label: String, _ reason: String) {

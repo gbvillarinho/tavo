@@ -1,0 +1,50 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "Petstore v2", "version": "1.0.0" },
+  "host": "petstore.swagger.test",
+  "basePath": "/v2",
+  "schemes": ["https", "http"],
+  "consumes": ["application/json"],
+  "securityDefinitions": {
+    "petstore_auth": { "type": "oauth2", "authorizationUrl": "https://petstore.swagger.test/oauth/authorize", "flow": "implicit", "scopes": {} },
+    "basic": { "type": "basic" }
+  },
+  "paths": {
+    "/pet": {
+      "post": {
+        "tags": ["pet"],
+        "summary": "Add a new pet",
+        "security": [{ "petstore_auth": [] }],
+        "parameters": [{ "in": "body", "name": "body", "required": true, "schema": { "$ref": "#/definitions/Pet" } }],
+        "responses": { "405": { "description": "Invalid input" } }
+      }
+    },
+    "/pet/{petId}/uploadImage": {
+      "post": {
+        "tags": ["pet"],
+        "summary": "uploads an image",
+        "consumes": ["multipart/form-data"],
+        "parameters": [
+          { "name": "petId", "in": "path", "required": true, "type": "integer", "x-example": 5 },
+          { "name": "file", "in": "formData", "type": "file" }
+        ],
+        "responses": { "200": { "description": "ok" } }
+      }
+    },
+    "/user/login": {
+      "get": {
+        "tags": ["user"],
+        "summary": "Logs user into the system",
+        "security": [{ "basic": [] }],
+        "parameters": [
+          { "name": "username", "in": "query", "required": true, "type": "string" },
+          { "name": "remember", "in": "query", "type": "boolean", "default": false }
+        ],
+        "responses": { "200": { "description": "ok" } }
+      }
+    }
+  },
+  "definitions": {
+    "Pet": { "type": "object", "properties": { "name": { "type": "string" } }, "example": { "name": "doggie", "photoUrls": [] } }
+  }
+}

@@ -237,25 +237,7 @@ public actor CollectionStore {
 
     /// Creates a collection at `url`, which must not exist yet. The directory appears complete or not at all.
     public static func create(at url: URL, name: String, id: UUID = UUID(), journalDirectory: URL? = nil) async throws -> CollectionStore {
-        let fileManager = FileManager.default
-        let target = url.standardizedFileURL
-        let parent = target.deletingLastPathComponent()
-        guard !fileManager.fileExists(atPath: target.path) else { throw CollectionError.alreadyExists(path: target.path) }
-
-        let staging = parent.appendingPathComponent(".\(target.lastPathComponent).\(UUID().uuidString).tavo-staging")
-        do {
-            try fileManager.createDirectory(at: staging, withIntermediateDirectories: false)
-            let data = try CollectionFile.encode(CollectionManifest(id: id, name: name))
-            try CollectionFile.write(data, to: staging.appendingPathComponent(manifestName), replacing: false)
-            if renamex_np(staging.path, target.path, UInt32(RENAME_EXCL)) != 0 {
-                let code = errno
-                throw code == EEXIST ? CollectionError.alreadyExists(path: target.path) : POSIXError(code)
-            }
-        } catch {
-            try? fileManager.removeItem(at: staging)
-            if let error = error as? CollectionError { throw error }
-            throw CollectionError.writeFailed(path: target.path, reason: error.localizedDescription)
-        }
+        let target = try publishNewDirectory(at: url, files: [manifestName: try CollectionFile.encode(CollectionManifest(id: id, name: name))])
         return try await open(at: target, journalDirectory: journalDirectory)
     }
 

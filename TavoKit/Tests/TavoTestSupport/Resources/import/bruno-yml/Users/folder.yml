@@ -1,0 +1,13 @@
+info:
+  name: Users
+  type: folder
+  seq: 3
+
+request:
+  headers:
+    - name: X-Folder
+      value: users
+  auth:
+    type: basic
+    username: admin
+    password: fixture-password-not-real

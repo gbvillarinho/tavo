@@ -1,0 +1,87 @@
+type: collection.insomnia.rest/5.0
+schema_version: "5.1"
+name: Fixture Insomnia v5
+meta:
+  id: wrk_5
+  created: 1764500000000
+  modified: 1764500000000
+  description: "Collection docs"
+collection:
+  - name: Accounts
+    meta:
+      id: fld_accounts
+      sortKey: -2
+      description: Account endpoints
+    headers:
+      - name: X-Area
+        value: accounts
+    children:
+      - url: "{{ _.base }}/accounts/:id"
+        name: Get account
+        meta:
+          id: req_get
+          sortKey: -1
+          description: Reads one account.
+        method: GET
+        parameters:
+          - name: fields
+            value: name,email
+            disabled: false
+          - name: trace
+            value: "1"
+            disabled: true
+        pathParameters:
+          - name: id
+            value: "{{ _.accountId }}"
+        headers:
+          - name: Accept
+            value: application/json
+        authentication:
+          type: bearer
+          token: "{{ _.token }}"
+        settings:
+          renderRequestBody: true
+          encodeUrl: true
+          followRedirects: global
+          cookies:
+            send: true
+            store: true
+          rebuildPath: true
+  - url: "{{ _.base }}/notes"
+    name: Add note
+    meta:
+      id: req_note
+      sortKey: -1
+    method: POST
+    body:
+      mimeType: text/plain
+      text: |-
+        first line
+        second {{ literal }} braces {% raw %}{{kept}}{% endraw %}
+    headers: []
+    pathParameters: null
+    scripts:
+      preRequest: ""
+      afterResponse: "insomnia.test('x', () => {})"
+cookieJar:
+  name: Default Jar
+  meta:
+    id: jar_5
+environments:
+  name: Base Environment
+  meta:
+    id: env_5
+  data:
+    base: https://v5.example.test
+    accountId: "9"
+  subEnvironments:
+    - name: Production
+      meta:
+        id: env_prod
+        isPrivate: false
+      data:
+        token: fixture-prod-token
+        base: https://prod.v5.example.test
+      confidentialKeys:
+        - token
+      color: null

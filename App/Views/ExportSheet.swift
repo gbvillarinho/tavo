@@ -293,7 +293,8 @@ struct ExportSheet: View {
     }
 }
 
-private struct FindingRow: View {
+/// One finding; also used by the import sheet.
+struct FindingRow: View {
     let finding: ExportFinding
     let isBlocking: Bool
 

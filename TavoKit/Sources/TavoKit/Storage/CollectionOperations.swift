@@ -262,17 +262,17 @@ extension CollectionStore {
         return data
     }
 
-    private func nextOrder(in parent: UUID?) -> Int {
+    func nextOrder(in parent: UUID?) -> Int {
         (snapshot.children(of: parent).map { $0.sortKey.0 }.max() ?? 0) + Self.orderStep
     }
 
-    private func newDirectoryPath(for name: String, id: UUID, in parent: String) -> String {
+    func newDirectoryPath(for name: String, id: UUID, in parent: String) -> String {
         let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(parent).path)) ?? [])
         let name = FileNaming.folderDirectoryName(for: name, id: id, existing: existing, atRoot: parent.isEmpty)
         return parent.isEmpty ? name : "\(parent)/\(name)"
     }
 
-    private func stagingPath(for directory: String) -> String {
+    func stagingPath(for directory: String) -> String {
         let parent = (directory as NSString).deletingLastPathComponent
         let name = ".\((directory as NSString).lastPathComponent).\(UUID().uuidString).tavo-staging"
         return parent.isEmpty ? name : "\(parent)/\(name)"

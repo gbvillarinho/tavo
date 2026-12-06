@@ -1,0 +1,42 @@
+info:
+  name: Upload avatar
+  type: http
+  seq: 1
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/avatar"
+  body:
+    type: multipart-form
+    data:
+      - name: note
+        type: text
+        value: hello
+      - name: file
+        type: file
+        value:
+          - avatar.png
+  auth:
+    type: oauth2
+    flow: client_credentials
+    accessTokenUrl: https://auth.example.test/token
+    credentials:
+      clientId: fixture-client
+      clientSecret: fixture-client-secret
+      placement: body
+    scope: avatar
+    tokenConfig:
+      id: credentials
+      placement:
+        header: ""
+      source: access_token
+    settings:
+      autoFetchToken: true
+      autoRefreshToken: false
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
