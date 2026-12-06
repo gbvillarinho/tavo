@@ -45,6 +45,9 @@ struct RequestEditorView: View {
         .sheet(isPresented: $editor.isPresentingSaveSheet) {
             SaveRequestSheet(editor: editor, session: session)
         }
+        .sheet(isPresented: $editor.isPresentingSnippet) {
+            RequestSnippetSheet(editor: editor)
+        }
         .sheet(item: $editor.creatingVariable) { request in
             CreateVariableSheet(value: request.value, editor: editor) { name in request.replace(name) }
         }
@@ -338,6 +341,16 @@ private struct RequestLine: View {
                     .onChange(of: editor.displayURL, initial: true) { _, shown in
                         if !editor.isShown(by: urlText) { urlText = shown }
                     }
+
+                Rectangle()
+                    .fill(Color(nsColor: .separatorColor))
+                    .frame(width: 1, height: 16)
+                    .accessibilityHidden(true)
+
+                // The end of the address group: the same request as a command to copy.
+                Button("Copy as Command…", systemImage: "chevron.left.forwardslash.chevron.right") { editor.isPresentingSnippet = true }
+                    .buttonStyle(URLBarIconButtonStyle())
+                    .help("Copy as cURL or HTTPie (⌥⌘C)")
             }
             .frame(height: RequestBar.height)
             .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: RequestBar.cornerRadius))
@@ -376,6 +389,32 @@ private struct RequestLine: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("HTTP method names are case-sensitive, for example PROPFIND or PURGE.")
+        }
+    }
+}
+
+/// An icon button at the end of the URL bar, inside its border: secondary, brightening on hover, with a
+/// soft background while pressed. As tall as the bar, so the whole end of the group is clickable.
+private struct URLBarIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        StyledLabel(configuration: configuration)
+    }
+
+    private struct StyledLabel: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var isHovered = false
+
+        var body: some View {
+            configuration.label
+                .labelStyle(.iconOnly)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(isHovered ? .primary : .secondary)
+                .frame(width: 26, height: 26)
+                .background(Color.primary.opacity(configuration.isPressed ? 0.12 : isHovered ? 0.06 : 0), in: .rect(cornerRadius: 4))
+                .padding(.horizontal, 5)
+                .frame(height: RequestBar.height)
+                .contentShape(.rect)
+                .onHover { isHovered = $0 }
         }
     }
 }

@@ -35,6 +35,7 @@ struct TextViewer: NSViewRepresentable {
     let text: String
     let tokens: [JSONToken]
     let wrap: Bool
+    var accessibilityLabel = "Response body"
 
     final class Coordinator { var tokens: [JSONToken] = [] }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -54,7 +55,7 @@ struct TextViewer: NSViewRepresentable {
         textView.isRichText = false
         textView.usesFindBar = true
         scrollView.configure(textView)
-        textView.setAccessibilityLabel("Response body")
+        textView.setAccessibilityLabel(accessibilityLabel)
         return scrollView
     }
 

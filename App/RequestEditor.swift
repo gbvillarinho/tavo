@@ -109,6 +109,8 @@ final class RequestEditor: Identifiable {
 
     var savePrompt: SavePrompt?
     var isPresentingSaveSheet = false
+    /// The request as a cURL or HTTPie command, to copy.
+    var isPresentingSnippet = false
 
     private var task: Task<Void, Never>?
     private let executor: HTTPExecutor

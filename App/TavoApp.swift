@@ -141,6 +141,10 @@ struct TavoCommands: Commands {
             Button("Cancel Request") { editor?.cancel() }
                 .keyboardShortcut(".")
                 .disabled(editor?.isRunning != true)
+            Divider()
+            Button("Copy as Command…") { editor?.isPresentingSnippet = true }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(editor == nil)
         }
     }
 

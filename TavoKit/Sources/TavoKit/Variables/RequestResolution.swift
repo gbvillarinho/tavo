@@ -48,6 +48,14 @@ extension VariableContext {
         withoutActuallyEscaping(secrets) { secrets in resolve(request, resolver: Resolver(context: self, secrets: secrets)) }
     }
 
+    /// Like `resolve(_:secrets:)`, with `display` showing each secret variable as `{{name}}` instead of
+    /// the mask: a placeholder that says what to fill in, for snippets shared outside Tavo.
+    public func resolveWithSecretPlaceholders(_ request: HTTPRequest, secrets: (SecretRef) -> SecretLookup) -> RequestResolution {
+        withoutActuallyEscaping(secrets) { secrets in
+            resolve(request, resolver: Resolver(context: self, secrets: secrets, secretDisplay: { "{{\($0)}}" }))
+        }
+    }
+
     private func resolve(_ request: HTTPRequest, resolver: Resolver) -> RequestResolution {
         var resolver = resolver
         var real = request, display = request

@@ -255,6 +255,8 @@ struct Resolver {
 
     let context: VariableContext
     let secrets: (SecretRef) -> SecretLookup
+    /// What `display` shows for a secret variable, by name.
+    let secretDisplay: (String) -> String
     private(set) var problems: [VariableProblem] = []
     private(set) var references: [String] = []
     /// Secret values substituted in this pass, so displays of what was sent can redact them.
@@ -262,9 +264,11 @@ struct Resolver {
     private var cache: [String: Expansion?] = [:]
     private var stack: [String] = []
 
-    init(context: VariableContext, secrets: @escaping (SecretRef) -> SecretLookup) {
+    init(context: VariableContext, secrets: @escaping (SecretRef) -> SecretLookup,
+         secretDisplay: @escaping (String) -> String = { _ in VariableContext.mask }) {
         self.context = context
         self.secrets = secrets
+        self.secretDisplay = secretDisplay
     }
 
     mutating func expand(_ text: String) -> Expansion {
@@ -330,14 +334,14 @@ struct Resolver {
             }
         case .secretText(let text):
             // Secret values are opaque: never expanded, always masked.
-            result = Expansion(real: text, display: VariableContext.mask, secret: true)
+            result = Expansion(real: text, display: secretDisplay(name), secret: true)
             if !text.isEmpty { secretValues.insert(text) }
         case .secret(let ref):
             switch secrets(ref) {
             case .value(let text):
-                result = Expansion(real: text, display: VariableContext.mask, secret: true)
+                result = Expansion(real: text, display: secretDisplay(name), secret: true)
                 if !text.isEmpty { secretValues.insert(text) }
-            case .hidden: result = Expansion(real: VariableContext.mask, display: VariableContext.mask, secret: true)
+            case .hidden: result = Expansion(real: VariableContext.mask, display: secretDisplay(name), secret: true)
             case .missing: record(.secretMissing(name, definition.source))
             case .unavailable(let reason): record(.secretUnavailable(name, reason: reason))
             }

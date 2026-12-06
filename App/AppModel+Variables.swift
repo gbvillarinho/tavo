@@ -104,6 +104,26 @@ extension AppModel {
         }
     }
 
+    /// The request for a snippet shared outside Tavo, with the variables in effect now. Secret variables are
+    /// `{{name}}` placeholders, read from the Keychain (off the main actor) only when `includingSecrets`.
+    /// `usesSecrets` tells whether any secret is involved, to offer including them.
+    func snippetRequest(for editor: RequestEditor, includingSecrets: Bool) async -> (request: HTTPRequest, usesSecrets: Bool, problems: [VariableProblem]) {
+        let context = variableContext(for: editor)
+        let http = editor.draft.http
+        let lookup = previewLookup(for: editor)
+        let placeholders = context.resolveWithSecretPlaceholders(http, secrets: lookup)
+        let usesSecrets = placeholders.display != context.resolve(http, secrets: lookup).display
+        guard includingSecrets, usesSecrets else { return (placeholders.display, usesSecrets, placeholders.problems) }
+        let resolution = await Self.resolveReadingSecrets(http, in: context, secrets: secretLookup(for: variableCollection(for: editor)))
+        return (resolution.request, usesSecrets, resolution.problems)
+    }
+
+    @concurrent
+    nonisolated private static func resolveReadingSecrets(_ request: HTTPRequest, in context: VariableContext,
+                                                          secrets: @Sendable (SecretRef) -> SecretLookup) async -> RequestResolution {
+        context.resolve(request, secrets: secrets)
+    }
+
     /// Reads one secret value because the user asked to see it.
     func reveal(_ account: String?) -> SecretLookup {
         guard let account else { return .missing }
