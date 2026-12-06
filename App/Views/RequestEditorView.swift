@@ -336,7 +336,7 @@ private struct RequestLine: View {
                     .accessibilityHidden(true)
 
                 fields.field(Binding(get: { urlText }, set: { urlText = $0; editor.setDisplayURL($0) }), label: "Request URL",
-                             placeholder: "{{HOST}}/books", bordered: false,
+                             placeholder: "Enter URL or paste text", bordered: false,
                              onSubmit: { model.send(editor) }, onFocusChange: { isURLFocused = $0 },
                              onPaste: { model.pasteCurlCommand($0, into: editor) })
                     .padding(.horizontal, 6)

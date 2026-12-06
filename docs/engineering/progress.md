@@ -173,7 +173,7 @@ Owner request, from a screenshot of the request bar with an empty Params tab: re
 - **Params/Headers/Body** are text tabs on a hairline; the selected one is primary text with a 2 pt underline. A count of rows that will be sent (enabled, not blank) follows the title in the secondary size ("Headers 2"); VoiceOver reads it as the tab's value and the selected tab carries the selected trait.
 - **Rows:** the empty-state title, subtitle and Add button are gone. A blank row with Key and Value placeholders always follows the last row (and is all there is when there are none); typing in it appends a real row with the same identity, so focus stays in the field, and a new blank row appears below. Headers use the same list.
 - **Alignment and type:** rows, column titles and tabs start at the URL bar's left edge (the plain list's 8 pt inset is undone, checkboxes are leading-aligned). The area uses two sizes: 13 pt and 11 pt (`RequestBar.secondaryFont`) for column titles, counts, the shortcut hint and the body warning.
-- **URL placeholder:** `{{HOST}}/books`.
+- **URL placeholder:** "Enter URL or paste text".
 - **Keyboard (fixes an existing gap):** AppKit's key view loop stopped at the rows' table and never entered it, so rows could not be reached without a mouse. Tab and Shift-Tab in a single-line field now move through the table's fields in row order and leave it after the last one; with Full Keyboard Access, tabbing onto the table from the section tabs lands on its first field (last, with Shift-Tab). Clicking the table's background does not move focus.
 
 Verification on 2026-12-05:
