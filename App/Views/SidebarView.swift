@@ -62,12 +62,14 @@ struct SidebarView: View {
                 .help("Create a request or collection, or open a collection")
                 .accessibilityLabel("Create or open")
             }
-            .padding(.horizontal, 12)
+            // The title starts on the rows' text and the button ends on their selection's edge.
+            .padding(.leading, SidebarMetrics.textInset)
+            .padding(.trailing, SidebarMetrics.margin)
             .padding(.vertical, 8)
             Hairline()
             List(selection: Binding(get: { session.selection }, set: { if let item = $0 { model.open(item, in: session, preview: true) } })) {
             if !model.scratchItems.isEmpty {
-              Section("Scratch") {
+              Section {
                 ForEach(model.scratchItems, id: \.self) { item in
                     if let editor = model.openEditor(for: item) {
                         RequestRow(method: editor.draft.http.method, name: editor.draft.name, edited: editor.hasUnsavedChanges, selected: session.selection == item)
@@ -80,6 +82,8 @@ struct SidebarView: View {
                             }
                     }
                 }
+              } header: {
+                  Text("Scratch").padding(.leading, SidebarMetrics.textInset - SidebarMetrics.systemHeaderInset)
               }
             }
             ForEach(model.collections) { collection in
@@ -413,6 +417,17 @@ private struct MoveToSheet: View {
     }
 }
 
+/// The sidebar's spacing: the list's selection sits `margin` from the sidebar's edges, and row text starts
+/// `textInset` from the leading edge, `textInset - margin` inside the selection.
+enum SidebarMetrics {
+    static let margin: CGFloat = 10
+    static let textInset: CGFloat = 22
+    /// Where the sidebar list puts a row's content without extra padding.
+    static let systemTextInset: CGFloat = 16
+    /// Where the sidebar list puts a section header's title.
+    static let systemHeaderInset: CGFloat = 13
+}
+
 struct RequestRow: View {
     let method: String
     let name: String
@@ -435,6 +450,8 @@ struct RequestRow: View {
                 Circle().fill(.secondary).frame(width: 6, height: 6).accessibilityLabel("Unsaved changes")
             }
         }
+        .padding(.leading, SidebarMetrics.textInset - SidebarMetrics.systemTextInset)
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 }

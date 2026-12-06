@@ -32,14 +32,15 @@ struct RequestEditorView: View {
                 RequestLine(editor: editor, fields: fields)
                 RequestDetails(http: $editor.draft.http, fields: fields)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, RequestBar.margin)
             .padding(.top, 12)
             .padding(.bottom, 8)
         } bottom: {
             ResponseView(editor: editor)
         }
+        // The window keeps the request's name (Window menu, Mission Control), but the toolbar doesn't show it:
+        // the selected tab already names it and marks unsaved changes, one line below.
         .navigationTitle(editor.draft.name)
-        .navigationSubtitle(editor.hasUnsavedChanges ? "Edited" : "")
         .onChange(of: editor.hasUnsavedChanges) { _, edited in if edited { session.pin(editor.item) } }
         .sheet(isPresented: $editor.isPresentingSaveSheet) {
             SaveRequestSheet(editor: editor, session: session)
@@ -378,18 +379,7 @@ private struct RequestDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Text tabs on a hairline, the selected one underlined: the accent fill stays Send's alone.
-            HStack(spacing: 20 - 2 * SectionTab.focusInset) {
-                ForEach(Tab.allCases, id: \.self) { item in
-                    SectionTab(title: item.rawValue, count: count(for: item), isSelected: tab == item) { tab = item }
-                }
-            }
-            // The tabs' room for the focus ring, taken back so the first title starts at the margin.
-            .offset(x: -SectionTab.focusInset)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(alignment: .bottom) { Hairline() }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Section")
+            SectionTabBar(label: "Section", items: Tab.allCases.map { SectionTabItem(tab: $0, title: $0.rawValue, count: count(for: $0)) }, selection: $tab)
 
             switch tab {
             case .params:
@@ -410,46 +400,6 @@ private struct RequestDetails: View {
         case .body: [KeyValue]()
         }
         return rows.filter { $0.enabled && !($0.name.isEmpty && $0.value.isEmpty) }.count
-    }
-}
-
-private struct SectionTab: View {
-    let title: String
-    let count: Int
-    let isSelected: Bool
-    let select: () -> Void
-    @State private var isHovered = false
-
-    /// Room around the title so the keyboard focus ring doesn't touch it.
-    static let focusInset: CGFloat = 4
-
-    var body: some View {
-        Button(action: select) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(title)
-                    .foregroundStyle(isSelected || isHovered ? .primary : .secondary)
-                if count > 0 {
-                    Text(count, format: .number)
-                        .font(RequestBar.secondaryFont)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.vertical, 6)
-            .overlay(alignment: .bottom) {
-                if isSelected {
-                    Rectangle().fill(.primary).frame(height: 2)
-                }
-            }
-            // Outside the underline, which stays as wide as the title.
-            .padding(.horizontal, Self.focusInset)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-        .accessibilityLabel(title)
-        .accessibilityValue(count > 0 ? "\(count) \(count == 1 ? "item" : "items")" : "")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

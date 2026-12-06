@@ -14,8 +14,8 @@ struct ResponseView: View {
                     Text("⌘ Return to send").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 16)
-            .frame(height: 38)
+            .padding(.horizontal, RequestBar.margin)
+            .frame(height: RequestBar.barHeight)
             Hairline()
             if editor.isRunning {
                 HStack {
@@ -23,7 +23,8 @@ struct ResponseView: View {
                     Text("Sending…")
                     Button("Cancel") { editor.cancel() }
                 }
-                .padding()
+                .padding(.horizontal, RequestBar.margin)
+                .padding(.vertical, 10)
                 Hairline()
             }
             if let result = editor.lastResult {
@@ -82,16 +83,16 @@ private struct FailureBanner: View {
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
         }
-        .padding()
+        .padding(RequestBar.margin)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         Hairline()
     }
 }
 
-/// "Environment: Staging" or "No environment", for what a send used.
+/// "Environment: Staging" or "No Environment" (as the toolbar's environment menu says), for what a send used.
 func environmentLabel(_ name: String?) -> String {
-    name.map { "Environment: \($0)" } ?? "No environment"
+    name.map { "Environment: \($0)" } ?? "No Environment"
 }
 
 private struct ExecutionDetail: View {
@@ -101,6 +102,7 @@ private struct ExecutionDetail: View {
     @State private var copied = false
     @State private var copyError = false
     @State private var wrap = false
+    @State private var pretty = true
 
     private var execution: HTTPExecution { result.execution }
 
@@ -110,44 +112,46 @@ private struct ExecutionDetail: View {
 
     var body: some View {
         if let response = execution.response {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    StatusLine(execution: execution, response: response, environment: result.environment)
-                    Spacer(minLength: 8)
-                    if tab == .body && response.bodyAvailable {
-                        Toggle("Wrap Lines", isOn: $wrap)
-                            .toggleStyle(.button)
-                            .help("Wrap response body lines")
-                        Button(copied ? "Copied" : "Copy Response", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                            Task { await copyResponse(response.body) }
-                        }
-                        .disabled(response.body.isEmpty)
-                        .help("Copy the received response body as UTF-8 text")
-                    }
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                StatusLine(execution: execution, response: response, environment: result.environment)
                 if copyError {
-                    Text("The response could not be copied as UTF-8 text.").font(.caption).foregroundStyle(.secondary)
+                    Text("The response could not be copied as UTF-8 text.").font(RequestBar.secondaryFont).foregroundStyle(.secondary)
                 }
                 if let label {
-                    Label(label, systemImage: "clock.arrow.circlepath").font(.callout).foregroundStyle(.orange)
+                    Label(label, systemImage: "clock.arrow.circlepath").font(RequestBar.secondaryFont).foregroundStyle(.orange)
                 }
                 ForEach((result.resolution.warnings + execution.warnings).map(result.resolution.redact), id: \.self) { warning in
-                    Label(warning, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
+                    Label(warning, systemImage: "info.circle").font(RequestBar.secondaryFont).foregroundStyle(.secondary)
                 }
-                Picker("Response section", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionTabBar(label: "Response section", items: Tab.allCases.map { SectionTabItem(tab: $0, title: $0.rawValue) }, selection: $tab) {
+                        if tab == .body && response.bodyAvailable {
+                            QuietPicker(label: "Format", options: [(true, "Pretty"), (false, "Raw")], selection: $pretty)
+                            Button("Wrap") { wrap.toggle() }
+                                .buttonStyle(QuietButtonStyle(isOn: wrap))
+                                .help("Wrap response body lines")
+                                .accessibilityLabel("Wrap Lines")
+                                .accessibilityValue(wrap ? "On" : "Off")
+                            Button { Task { await copyResponse(response.body) } } label: {
+                                Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                            }
+                            .buttonStyle(QuietButtonStyle())
+                            .disabled(response.body.isEmpty)
+                            .help("Copy the received response body as UTF-8 text")
+                            .accessibilityLabel(copied ? "Copied" : "Copy Response")
+                        }
+                    }
 
-                switch tab {
-                case .body: BodyView(response: response, executionID: execution.id, wrap: wrap)
-                case .headers: HeadersView(result: result, response: response).id(execution.id)
-                case .timeline: TimelineView(result: result)
+                    switch tab {
+                    case .body: BodyView(response: response, executionID: execution.id, pretty: pretty, wrap: wrap)
+                    case .headers: HeadersView(result: result, response: response).id(execution.id)
+                    case .timeline: TimelineView(result: result)
+                    }
                 }
             }
-            .padding()
+            .padding(.horizontal, RequestBar.margin)
+            .padding(.top, 12)
+            .padding(.bottom, RequestBar.margin)
             .onChange(of: execution.id) { copied = false; copyError = false }
         }
     }
@@ -171,19 +175,31 @@ private struct StatusLine: View {
     let environment: String?
 
     var body: some View {
-        HStack(spacing: 12) {
+        // The status as a quiet badge, then the measurements, evenly spaced between short rules.
+        HStack(spacing: 10) {
             Text("\(response.statusCode) \(response.standardReason)".trimmingCharacters(in: .whitespaces))
-                .font(.headline.monospaced())
+                .font(RequestBar.secondaryFont.monospaced().weight(.semibold))
                 .foregroundStyle(color)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(color.opacity(0.14), in: .rect(cornerRadius: 5))
             Text(execution.duration.formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow)))
+            InlineSeparator()
             Text(ByteCountFormatter.string(fromByteCount: Int64(response.body.count), countStyle: .file))
                 .help("Decoded body size")
             if let protocolName = execution.metrics?.protocolName {
-                Text(protocolName).foregroundStyle(.secondary)
+                InlineSeparator()
+                Text(protocolName)
             }
-            Text(environmentLabel(environment)).foregroundStyle(.secondary)
+            InlineSeparator()
+            // The same name and symbol as the toolbar's environment menu.
+            Label(environment ?? "No Environment", systemImage: "square.stack.3d.up")
+                .help(environmentLabel(environment))
         }
-        .font(.callout.monospaced())
+        .font(RequestBar.secondaryFont)
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
         .accessibilityElement(children: .combine)
     }
 
@@ -201,8 +217,8 @@ private struct StatusLine: View {
 private struct BodyView: View {
     let response: HTTPResponse
     let executionID: UUID
+    let pretty: Bool
     let wrap: Bool
-    @State private var pretty = true
     @State private var preview: BodyPreview?
 
     var body: some View {
@@ -210,23 +226,14 @@ private struct BodyView: View {
             if !response.bodyAvailable {
                 Text("URLSession did not provide the body of this response.").foregroundStyle(.secondary)
             } else {
-                HStack {
-                    Picker("Format", selection: $pretty) {
-                        Text("Pretty").tag(true)
-                        Text("Raw").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    if let truncation = response.truncation {
-                        Label("Only the first \(ByteCountFormatter.string(fromByteCount: Int64(truncation.limit), countStyle: .file)) were received; reading stopped at the size limit.", systemImage: "scissors")
-                            .foregroundStyle(.orange)
-                    }
-                    if let note = preview?.note {
-                        Text(note).foregroundStyle(.secondary)
-                    }
+                if let truncation = response.truncation {
+                    Label("Only the first \(ByteCountFormatter.string(fromByteCount: Int64(truncation.limit), countStyle: .file)) were received; reading stopped at the size limit.", systemImage: "scissors")
+                        .font(RequestBar.secondaryFont)
+                        .foregroundStyle(.orange)
                 }
-                .font(.callout)
+                if let note = preview?.note {
+                    Text(note).font(RequestBar.secondaryFont).foregroundStyle(.secondary)
+                }
                 TextViewer(text: preview?.text ?? "", tokens: preview?.tokens ?? [], wrap: wrap)
             }
         }

@@ -68,17 +68,8 @@ private struct WindowContent: View {
                     EmptyRequestView(session: session)
                 }
             }
-            .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    EnvironmentMenu(editor: editor, session: session)
-                    Button("Environments and Variables", systemImage: "curlybraces") { session.showVariables() }
-                        .help("Environments and Variables (⌥⌘0)")
-                }
-            }
+            .modifier(WindowToolbar(editor: editor, session: session))
         }
-        // Puts the title and its Edited subtitle at the start of the detail column, in line with the
-        // window controls and sidebar toggle, instead of centered over the toolbar.
-        .toolbarRole(.editor)
         .focusedSceneValue(\.windowSession, session)
         // A sheet, so the window behind it (the toolbar's environment menu included) waits while it is open.
         .sheet(item: $session.variablesManager) { request in
@@ -101,6 +92,41 @@ private struct WindowContent: View {
         guard let editor = model.openEditor(for: item) else { return }
         await model.save(editor)
         if !editor.hasUnsavedChanges { model.close(editor.item, in: session) }
+    }
+}
+
+/// The environment menu and Environments and Variables, at the toolbar's trailing edge.
+private struct WindowToolbar: ViewModifier {
+    let editor: RequestEditor?
+    let session: WindowSession
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            // The selected tab names the request and marks unsaved changes; repeating both in the toolbar,
+            // right above it and off the content's margin, only doubled them. The window keeps its title
+            // (Window menu, Mission Control). Without a title the actions would move to the leading edge,
+            // so a flexible spacer keeps them at the trailing one.
+            content
+                .toolbar {
+                    ToolbarSpacer(.flexible)
+                    actions
+                }
+                .toolbar(removing: .title)
+        } else {
+            // Before macOS 26 there is no toolbar spacer: keep the title, at the detail column's start.
+            content
+                .toolbar { actions }
+                .toolbarRole(.editor)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var actions: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            EnvironmentMenu(editor: editor, session: session)
+            Button("Environments and Variables", systemImage: "curlybraces") { session.showVariables() }
+                .help("Environments and Variables (⌥⌘0)")
+        }
     }
 }
 
@@ -233,17 +259,16 @@ private struct TabBar: View {
             HStack(spacing: 0) {
                 ForEach(session.tabs, id: \.item) { tab in
                     TabButton(tab: tab, session: session)
-                    Hairline(axis: .vertical)
+                    // Inset, so the dividers separate titles without boxing them in.
+                    Hairline(axis: .vertical).padding(.vertical, 10)
                 }
                 Button("New Tab", systemImage: "plus") { model.newTab(in: session) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
+                    .buttonStyle(ContainedIconButtonStyle())
                     .padding(.horizontal, 8)
                     .help("New Tab (⌘T)")
             }
         }
-        .frame(height: 30)
+        .frame(height: RequestBar.barHeight)
         .background(.bar)
     }
 }
@@ -259,7 +284,7 @@ private struct TabButton: View {
         let title = editor?.draft.name ?? "Request"
         let isSelected = session.selection == tab.item
         let isEdited = editor?.hasUnsavedChanges == true
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Button {
                 session.selection = tab.item
             } label: {
@@ -289,10 +314,11 @@ private struct TabButton: View {
                     .foregroundStyle(.secondary)
                     .opacity(isHovered || (isSelected && !isEdited) ? 1 : 0)
             }
-            .frame(width: 14)
+            .frame(width: 16, height: 16)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
+        // The method starts at the content's margin, in line with the URL bar below.
+        .padding(.leading, RequestBar.margin)
+        .padding(.trailing, 10)
         .frame(maxHeight: .infinity)
         // The selected tab takes the editor's background, so it reads as the page below; the others sit on the bar.
         .background(isSelected ? Color(nsColor: .windowBackgroundColor) : .clear)
