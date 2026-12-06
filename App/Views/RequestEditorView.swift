@@ -279,6 +279,7 @@ private struct RequestLine: View {
     @State private var isSendHovered = false
 
     private static let methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+    private static let methodFont = Font.body.monospaced().weight(.semibold)
 
     var body: some View {
         // Method and URL share one quiet field, so they read as one address; Send stands beside it as
@@ -296,18 +297,29 @@ private struct RequestLine: View {
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        MethodLabel(method: editor.draft.http.method, font: .body.monospaced().weight(.semibold))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        // As wide as the longest standard method, so the URL doesn't move when the method
+                        // changes; a longer custom method truncates (it stays in the tooltip and value).
+                        Text("OPTIONS")
+                            .font(Self.methodFont)
+                            .hidden()
+                            .overlay(alignment: .leading) {
+                                MethodLabel(method: editor.draft.http.method, font: Self.methodFont)
+                                    .truncationMode(.tail)
+                            }
                         Image(systemName: "chevron.down")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                     }
-                    .frame(width: 82, height: RequestBar.height)
+                    .frame(height: RequestBar.height)
                     .contentShape(.rect)
                 }
-                .menuStyle(.borderlessButton)
+                // A plain button draws the label as laid out here; the borderless menu style reordered it
+                // (chevron first) and sized it to the method's name.
+                .menuStyle(.button)
+                .buttonStyle(.plain)
                 .menuIndicator(.hidden)
+                .fixedSize()
                 .padding(.leading, 10)
                 .padding(.trailing, 8)
                 .help("HTTP Method: \(editor.draft.http.method)")
