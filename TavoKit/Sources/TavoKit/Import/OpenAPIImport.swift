@@ -201,11 +201,15 @@ enum OpenAPIImport {
 
     private static func exampleText(_ parameter: ImportValue, resolver: inout References, report: inout ExportReport, entity: ExportEntity) -> String? {
         let schema = parameter["schema"].flatMap { resolver.resolve($0, report: &report, entity: entity) }
-        let value = parameter["example"] ?? parameter["x-example"]
-            ?? parameter["examples"]?.members?.first.flatMap { resolver.resolve($0.1, report: &report, entity: entity)?["value"] }
-            ?? schema?["example"] ?? schema?["default"] ?? parameter["default"]
-            ?? schema?["enum"]?.array?.first ?? parameter["enum"]?.array?.first
-        guard let value, value != .null else { return nil }
+        // Fallbacks in priority order. Kept as separate steps: one long `??` chain exceeds the
+        // type-checker's time limit on Swift 6.2.
+        var value: ImportValue? = parameter["example"] ?? parameter["x-example"]
+        if value == nil, let first = parameter["examples"]?.members?.first {
+            value = resolver.resolve(first.1, report: &report, entity: entity)?["value"]
+        }
+        if value == nil { value = schema?["example"] ?? schema?["default"] ?? parameter["default"] }
+        if value == nil { value = schema?["enum"]?.array?.first ?? parameter["enum"]?.array?.first }
+        guard let value, value != ImportValue.null else { return nil }
         return value.text ?? value.jsonText
     }
 
