@@ -74,3 +74,7 @@ Delete `/Applications/Tavo.app` (and `~/.local/bin/tavo` if you installed it). T
 - [Initial Claude Code prompt](START-HERE.md)
 
 The entire PRD is the delivery scope, not an MVP. Technical defaults in the downstream documents are proposals to validate on the target Mac; owner decisions and unresolved distribution choices are distinguished from these defaults.
+
+## License
+
+Tavo is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 Gabriel Villarinho.
