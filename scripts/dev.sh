@@ -4,6 +4,7 @@
 # recompiles only what it touches. Used by the Makefile; see `make help`.
 #
 #   dev.sh build   compile the app into build/Tavo.app (ad-hoc signed, arm64)
+#   dev.sh release optimized build for daily use into build/release/Tavo.app, named "Tavo"
 #   dev.sh run     build, then quit any running dev copy and open the new one
 #   dev.sh watch   run, then rebuild and reopen on every change in App/ or TavoKit/Sources/
 #   dev.sh test    TavoKit tests, then the app tests
@@ -49,25 +50,30 @@ EOF
   if cmp -s $manifest $DEV/Package.swift; then rm $manifest; else mv $manifest $DEV/Package.swift; fi
 }
 
+# build [debug|release]: debug is the quick, unoptimized development copy ("Tavo (dev)"); release is the
+# optimized app for daily use, with the project's bundle identifier.
 build() {
+  local config=${1:-debug} app=$APP identifier=dev.tavo.local name="Tavo (dev)"
+  if [[ $config == release ]]; then app=$ROOT/build/release/Tavo.app identifier=dev.tavo.Tavo name=Tavo; fi
   sync_sources
-  (cd $DEV && swift build --product Tavo)
-  local binary=$(cd $DEV && swift build --product Tavo --show-bin-path)/Tavo
-  mkdir -p $APP/Contents/MacOS
-  cp $binary $APP/Contents/MacOS/Tavo
-  local plist=$APP/Contents/Info.plist
+  (cd $DEV && swift build -c $config --product Tavo)
+  local binary=$(cd $DEV && swift build -c $config --product Tavo --show-bin-path)/Tavo
+  mkdir -p $app/Contents/MacOS
+  cp $binary $app/Contents/MacOS/Tavo
+  local plist=$app/Contents/Info.plist
   plutil -convert xml1 -o $plist $ROOT/App/Info.plist
   plutil -replace CFBundleExecutable -string Tavo $plist
-  plutil -replace CFBundleIdentifier -string dev.tavo.local $plist
-  plutil -replace CFBundleName -string "Tavo (dev)" $plist
+  plutil -replace CFBundleIdentifier -string $identifier $plist
+  plutil -replace CFBundleName -string "$name" $plist
+  plutil -replace CFBundleShortVersionString -string 0.1.0 $plist
   # The asset catalog needs actool (Xcode); iconutil builds the same icon from its PNGs.
   local iconset=$ROOT/build/AppIcon.iconset
-  rm -rf $iconset && mkdir -p $iconset $APP/Contents/Resources
+  rm -rf $iconset && mkdir -p $iconset $app/Contents/Resources
   cp $ROOT/App/Assets.xcassets/AppIcon.appiconset/*.png $iconset/
-  iconutil -c icns -o $APP/Contents/Resources/AppIcon.icns $iconset
+  iconutil -c icns -o $app/Contents/Resources/AppIcon.icns $iconset
   plutil -replace CFBundleIconFile -string AppIcon $plist
-  codesign --force --sign - $APP 2>/dev/null
-  echo "Built $APP"
+  codesign --force --sign - $app 2>/dev/null
+  echo "Built $app"
 }
 
 quit_running() {
@@ -115,8 +121,9 @@ run_tests() {
 
 case ${1:-run} in
   build) build ;;
+  release) build release ;;
   run) build && launch ;;
   watch) watch ;;
   test) run_tests ;;
-  *) echo "Usage: dev.sh build|run|watch|test"; exit 2 ;;
+  *) echo "Usage: dev.sh build|release|run|watch|test"; exit 2 ;;
 esac
