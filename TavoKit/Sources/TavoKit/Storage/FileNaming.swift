@@ -41,7 +41,7 @@ enum FileNaming {
         uniqueName(for: name, id: id, suffix: "", fallback: "folder", existing: atRoot ? existing.union([environmentsDirectory]) : existing)
     }
 
-    private static func uniqueName(for name: String, id: UUID, suffix: String, fallback: String, existing: Set<String>) -> String {
+    static func uniqueName(for name: String, id: UUID, suffix: String, fallback: String, existing: Set<String>) -> String {
         let taken = Set(existing.map { $0.lowercased() })
         let base = slug(for: name, fallback: fallback)
         let candidates = [

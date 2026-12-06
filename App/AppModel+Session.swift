@@ -20,6 +20,8 @@ final class WindowSession: Identifiable {
     var variablesManager: VariablesManagerRequest?
     /// A tab waiting for Save / Don't Save before it closes.
     var closing: SidebarItem?
+    /// The export sheet, while it is open.
+    var exporting: ExportRequest?
 
     init(id: UUID) {
         self.id = id

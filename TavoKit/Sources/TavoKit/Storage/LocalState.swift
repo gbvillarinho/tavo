@@ -55,6 +55,11 @@ public enum LocalStorage {
     public static let stateFileName = "local.json"
 
     /// `TAVO_SUPPORT_DIRECTORY` overrides the location, for tests and isolated runs.
+    /// Where the app records multi-file collection operations until they finish (ADR 0005).
+    public static func journalDirectory(in support: URL) -> URL {
+        support.appendingPathComponent("Journal", isDirectory: true)
+    }
+
     public static func defaultDirectory() -> URL {
         if let override = ProcessInfo.processInfo.environment["TAVO_SUPPORT_DIRECTORY"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)

@@ -124,6 +124,14 @@ struct TavoCommands: Commands {
             }
             .keyboardShortcut("s")
             .disabled(editor == nil)
+            Divider()
+            Button("Export Collection…") {
+                if let session, let (collection, _) = folderTarget {
+                    session.exporting = ExportRequest(collection: collection.id, scope: .collection)
+                }
+            }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .disabled(folderTarget == nil || session?.exporting != nil)
         }
         CommandGroup(after: .sidebar) {
             Button("Environments and Variables…") { session?.showVariables() }

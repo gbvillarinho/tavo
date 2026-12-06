@@ -6,13 +6,12 @@ import TavoKit
 struct TavoCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "tavo",
-        abstract: "Send requests from Tavo collections.",
+        abstract: "Send and export requests from Tavo collections.",
         discussion: """
-            Exit codes: 0 response received (any HTTP status), 1 transport failure or truncated body, \
-            2 usage or configuration error, 3 collection could not be read.
+            Run `tavo help send` or `tavo help export` for each command's exit codes.
             """,
         version: tavoVersion,
-        subcommands: [Send.self]
+        subcommands: [Send.self, Export.self]
     )
 
     /// Same as the default entry point, except usage errors exit with 2 (ArgumentParser uses 64).
@@ -36,7 +35,11 @@ struct TavoCommand: AsyncParsableCommand {
 
 struct Send: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Send one saved request and write the response body to standard output."
+        abstract: "Send one saved request and write the response body to standard output.",
+        discussion: """
+            Exit codes: 0 response received (any HTTP status), 1 transport failure or truncated body, \
+            2 usage or configuration error, 3 collection could not be read.
+            """
     )
 
     @Option(help: "Path to the collection directory.")
@@ -159,11 +162,11 @@ extension Send {
     }
 }
 
-private func printError(_ message: String) {
+func printError(_ message: String) {
     FileHandle.standardError.write(Data((message + "\n").utf8))
 }
 
-private func fail(_ message: String, code: Int32) -> Never {
+func fail(_ message: String, code: Int32) -> Never {
     printError("tavo: \(message)")
     exit(code)
 }

@@ -107,7 +107,7 @@ final class AppModel {
         self.secrets = secrets
     }
 
-    var journalDirectory: URL { supportDirectory.appendingPathComponent("Journal", isDirectory: true) }
+    var journalDirectory: URL { LocalStorage.journalDirectory(in: supportDirectory) }
 
     var hasUnsavedChanges: Bool { editors.values.contains { $0.hasUnsavedChanges } }
 

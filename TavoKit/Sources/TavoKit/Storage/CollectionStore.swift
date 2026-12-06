@@ -227,6 +227,14 @@ public actor CollectionStore {
         return CollectionStore(root: root, snapshot: snapshot, fingerprints: loader.fingerprints, journalDirectory: journalDirectory)
     }
 
+    /// Reads a collection without opening a store: no journal, no recovery, nothing written. Returns the
+    /// snapshot and the fingerprint of every file it loaded, keyed by relative path. Used by export.
+    public static func readSnapshot(at url: URL) throws -> (snapshot: CollectionSnapshot, fingerprints: [String: Fingerprint]) {
+        var loader = Loader(root: url.standardizedFileURL.resolvingSymlinksInPath())
+        let snapshot = try loader.load()
+        return (snapshot, loader.fingerprints)
+    }
+
     /// Creates a collection at `url`, which must not exist yet. The directory appears complete or not at all.
     public static func create(at url: URL, name: String, id: UUID = UUID(), journalDirectory: URL? = nil) async throws -> CollectionStore {
         let fileManager = FileManager.default

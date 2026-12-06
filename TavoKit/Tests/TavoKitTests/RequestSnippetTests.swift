@@ -62,7 +62,8 @@ struct RequestSnippetTests {
             body: .text(#"{"title":"Dune"}"#, contentType: "application/json")
         )
         #expect(request.snippet(.curl) == """
-            curl -X POST 'https://api.example.test/books' \\
+            curl -q --globoff --proto '=http,https' --proto-redir '=http,https' --location --max-redirs 10 \\
+              --url 'https://api.example.test/books' \\
               -H 'Accept: application/json' \\
               -H 'Content-Type: application/json' \\
               --data-raw '{"title":"Dune"}'
@@ -77,7 +78,7 @@ struct RequestSnippetTests {
 
     @Test func plainGetHasNoMethodOption() {
         let request = HTTPRequest(url: "https://api.example.test/books", query: [KeyValue(name: "page", value: "2")])
-        #expect(request.snippet(.curl) == "curl 'https://api.example.test/books?page=2'")
+        #expect(request.snippet(.curl) == "curl -q --globoff --proto '=http,https' --proto-redir '=http,https' --location --max-redirs 10 \\\n  --url 'https://api.example.test/books?page=2'")
         #expect(request.snippet(.httpie) == "http GET 'https://api.example.test/books?page=2'")
     }
 
@@ -92,7 +93,7 @@ struct RequestSnippetTests {
 
     @Test func unresolvedURLIsWrittenAsTyped() {
         let request = HTTPRequest(url: "{{HOST}}/books", query: [KeyValue(name: "q", value: "x y")])
-        #expect(request.snippet(.curl) == "curl '{{HOST}}/books?q=x%20y'")
+        #expect(request.snippet(.curl) == "curl -q --globoff --proto '=http,https' --proto-redir '=http,https' --location --max-redirs 10 \\\n  --url '{{HOST}}/books?q=x%20y'")
     }
 
     @Test func secretsBecomeNamedPlaceholdersWithoutTheirValue() {
@@ -105,7 +106,8 @@ struct RequestSnippetTests {
         let resolution = context.resolveWithSecretPlaceholders(request, secrets: { _ in .missing })
         let snippet = resolution.display.snippet(.curl)
         #expect(snippet == """
-            curl 'https://api.example.test/me' \\
+            curl -q --globoff --proto '=http,https' --proto-redir '=http,https' --location --max-redirs 10 \\
+              --url 'https://api.example.test/me' \\
               -H 'Authorization: Bearer {{TOKEN}}'
             """)
         #expect(!snippet.contains("s3cr3t-value"))

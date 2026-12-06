@@ -78,6 +78,18 @@ extension CollectionStore {
         try? FileManager.default.removeItem(at: journalURL)
     }
 
+    /// Whether `journalDirectory` holds a record of an unfinished multi-file operation on the collection at
+    /// `root`. Read-only: export refuses such a collection rather than recovering it as a side effect.
+    public static func hasInterruptedOperations(root: URL, journalDirectory: URL) -> Bool {
+        let path = root.standardizedFileURL.resolvingSymlinksInPath().path
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: journalDirectory.path)) ?? []
+        return names.contains { name in
+            guard name.hasSuffix(".json"), let data = try? Data(contentsOf: journalDirectory.appendingPathComponent(name)),
+                  let record = try? JSONDecoder().decode(JournalRecord.self, from: data) else { return false }
+            return record.root == path
+        }
+    }
+
     /// Finishes or undoes operations on this collection that were interrupted (for example by a crash),
     /// then reloads. Files changed outside Tavo since are left as they are and reported.
     public func recoverInterruptedOperations() throws -> [CollectionIssue] {

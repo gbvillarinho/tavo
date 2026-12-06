@@ -24,6 +24,7 @@ struct VariablesManager: View {
     @State private var importing: VariableScope?
     @State private var saves = VariableSaveQueue()
     @State private var finishing = false
+    @State private var exporting: ExportRequest?
 
     var body: some View {
         let collections = model.collections.filter { $0.snapshot != nil }
@@ -140,6 +141,9 @@ struct VariablesManager: View {
         .sheet(item: Binding(get: { importing.map(ImportTarget.init) }, set: { importing = $0?.scope })) { target in
             if let collection { ImportVariablesSheet(collection: collection, initialScope: target.scope) }
         }
+        .sheet(item: $exporting) { request in
+            ExportSheet(request: request, collection: model.collection(request.collection))
+        }
         // The window behind can't present while the sheet is open, so questions (such as storing a
         // credential in the Keychain) and errors about variables appear here.
         .modifier(VariablePromptPresenter())
@@ -211,7 +215,21 @@ struct VariablesManager: View {
             Button("Move Down") { Task { await model.moveEnvironment(entry, to: index + 1, in: collection) } }.disabled(index == environments.count - 1)
         }
         Divider()
+        Button("Export Environment…") { export([entry.id], of: collection) }
+        if environments.count > 1 {
+            Button("Export All Environments…") { export(environments.map(\.id), of: collection) }
+        }
+        Divider()
         Button("Delete…", role: .destructive) { deleting = entry }
+    }
+
+    /// Export reads the saved files, so edits still being written are finished first.
+    private func export(_ ids: [UUID], of collection: WorkspaceCollection) {
+        Task {
+            let valid = saves.commitVisibleRows()
+            guard await saves.waitForWrites(), valid else { return }
+            exporting = ExportRequest(collection: collection.id, scope: .environments(ids))
+        }
     }
 
     /// The selected environment when there is one, else the first, else the collection's own variables.

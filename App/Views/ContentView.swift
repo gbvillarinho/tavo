@@ -75,6 +75,9 @@ private struct WindowContent: View {
         .sheet(item: $session.variablesManager) { request in
             VariablesManager(request: request, editor: editor)
         }
+        .sheet(item: $session.exporting) { request in
+            ExportSheet(request: request, collection: model.collection(request.collection))
+        }
         .confirmationDialog(
             "Do you want to save the changes to “\(session.closing.flatMap(model.openEditor(for:))?.draft.name ?? "")”?",
             isPresented: Binding(get: { session.closing != nil }, set: { if !$0 { session.closing = nil } }),

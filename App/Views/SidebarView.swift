@@ -145,6 +145,8 @@ struct SidebarView: View {
                             .disabled(collection.snapshot == nil)
                         Button("Edit Variables…") { session.showVariables(collection: collection.id) }
                             .disabled(collection.snapshot == nil)
+                        Button("Export Collection…") { session.exporting = ExportRequest(collection: collection.id, scope: .collection) }
+                            .disabled(collection.snapshot == nil)
                         Divider()
                         Button("Show in Finder") {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: collection.path)])
@@ -229,6 +231,7 @@ struct SidebarView: View {
             newFolder: { collection, parent in newName = "New Folder"; renaming = .newFolder(collection, parent: parent) },
             move: { moving = $0 },
             delete: { deleting = $0 },
+            export: { collection, scope, format in session.exporting = ExportRequest(collection: collection.id, scope: scope, format: format) },
             drop: { items, parent, collection, before in drop(items, into: parent, of: collection, before: before) }
         )
     }
@@ -305,6 +308,7 @@ struct SidebarActions {
     let newFolder: (WorkspaceCollection, UUID?) -> Void
     let move: (SidebarTarget) -> Void
     let delete: (SidebarTarget) -> Void
+    let export: (WorkspaceCollection, ExportScope, ExportFormat?) -> Void
     let drop: ([String], UUID?, WorkspaceCollection, UUID?) -> Bool
 }
 
@@ -366,6 +370,12 @@ private struct CollectionChildren: View {
         Button("Duplicate") { Task { await model.duplicate(target.id, in: collection) } }
         Button("Move To…") { actions.move(target) }
         Divider()
+        if target.isFolder {
+            Button("Export Folder…") { actions.export(collection, .folder(target.id), nil) }
+        } else {
+            Button("Export Request…") { actions.export(collection, .request(target.id), nil) }
+            Button("Copy as cURL…") { actions.export(collection, .request(target.id), .curl) }
+        }
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         Divider()
         Button("Move to Trash…", role: .destructive) { actions.delete(target) }

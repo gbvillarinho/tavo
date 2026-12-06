@@ -92,7 +92,7 @@ extension HTTPRequest {
     }
 
     /// Enabled headers grouped case-insensitively, in first-appearance order, with their values in row order.
-    private func enabledHeaderGroups() throws(RequestValidationError) -> [(String, [String])] {
+    func enabledHeaderGroups() throws(RequestValidationError) -> [(String, [String])] {
         var groups: [(String, [String])] = []
         var positions: [String: Int] = [:]
         for header in headers where header.enabled {
