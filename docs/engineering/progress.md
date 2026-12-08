@@ -296,3 +296,9 @@ Decisions, each closest to the Swift behavior (to be listed in ADR 0010):
 Checks: `gofmt -l .` empty; `go vet ./...` (darwin, linux, windows) and `go test -race -count=1 ./...` passed. Mutation: keeping credentials across origins fails `TestCrossOriginRedirectDropsCredentials`. Not verified: a real system proxy or PAC file.
 
 **cURL and HTTPie snippets** (`internal/transport/snippet.go`, 7 `@Test` of `RequestSnippetTests.swift`; the cURL commands run through `/bin/sh` against a TCP server). Following the transport, repeated headers are written as one `-H` per line (Cookie joined), and a GET body is allowed (`-X GET`); HEAD with a body is still refused, since curl can't send it. Checks: `gofmt -l .`, `go vet ./...` (darwin, linux, windows), `go test -race -count=1 ./...` passed. Not verified: the HTTPie commands with HTTPie (not installed).
+
+**`tavo send`** (`cmd/tavo`, 10 `@Test` of `SendCommandTests.swift` run against the built binary). Standard `flag` package; same options and exit codes (0/1/2/3, 130 on Ctrl-C). `TestSecretsFromTheEnvironmentAreSentButNeverPrinted` now provokes its quoting warning with a repeated Cookie, since other repeated headers no longer produce one.
+
+Real run against a Python server on 127.0.0.1:8765 with a hand-written collection: `tavo send --collection … --request 2222… --var base=http://127.0.0.1:8765 --var 'title=Du"ne' --secret-from-env token=DEMO_TOKEN` → stderr `201 Created · 6ms · 17 bytes · http/1.0`, stdout `{"created":true}`, exit 0; the server received `POST /books?q=a%20b`, `Authorization: Bearer …` and `{"title":"Du\"ne"}`. Without the variables: the three problems listed, exit 2, nothing sent.
+
+**Phase 2 is complete.** `go test -race -count=1 ./...` and vet for darwin, linux and windows passed. Linux and Windows execution not verified.
