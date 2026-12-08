@@ -11,6 +11,9 @@ import {
   placeholder as placeholderText,
 } from "@codemirror/view";
 import { useEffect, useRef } from "react";
+import { System } from "../mygo";
+import { act } from "../lib/store";
+import { openDialog } from "../lib/ui";
 import { bodyLines, typingAids } from "../lib/editor/body";
 import { jsonHighlight } from "../lib/editor/json";
 import { type TemplateContext, openReference, referenceAt, template, templateContext } from "../lib/editor/template";
@@ -56,6 +59,31 @@ const lineOnly = EditorState.transactionFilter.of((tr) => {
   });
   return { changes, selection: tr.selection, scrollIntoView: tr.scrollIntoView, userEvent: tr.annotation(Transaction.userEvent) };
 });
+
+/**
+ * The native menu of an editable field: the system's Cut, Copy and Paste, and Create Variable from
+ * Selection, which names the selected text as a variable and puts {{name}} in its place.
+ */
+async function editMenu(v: EditorView) {
+  const { from, to } = v.state.selection.main;
+  const selected = v.state.sliceDoc(from, to);
+  const choice = await act(() => System.contextMenu([
+    { id: "cut", label: "Cut", role: "cut" },
+    { id: "copy", label: "Copy", role: "copy" },
+    { id: "paste", label: "Paste", role: "paste" },
+    { id: "-", label: "", separator: true },
+    { id: "create", label: "Create Variable from Selection…", disabled: !selected || selected.includes("\n") },
+  ]));
+  if (choice !== "create") return;
+  openDialog({
+    kind: "createVariable",
+    value: selected,
+    replace: (name) => {
+      // The text may have changed meanwhile: replace only if the selection still holds the value.
+      if (v.state.sliceDoc(from, to) === selected) v.dispatch({ changes: { from, to, insert: `{{${name}}}` } });
+    },
+  });
+}
 
 /** CodeMirror for the request's text: one place for how fields look, type and announce themselves. */
 export function CodeField(props: Props) {
@@ -135,6 +163,13 @@ export function CodeField(props: Props) {
           ...defaultKeymap,
         ]),
         placeholderText(latest.current.placeholder ?? ""),
+        EditorView.domEventHandlers({
+          contextmenu(event, v) {
+            event.preventDefault();
+            void editMenu(v);
+            return true;
+          },
+        }),
       );
       if (kind === "line") {
         extensions.push(

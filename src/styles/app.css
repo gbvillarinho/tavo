@@ -1980,3 +1980,15 @@ kbd {
 .reference-popover .cell-input {
   border: var(--hairline) solid var(--line-strong);
 }
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  margin: 0;
+  accent-color: var(--accent);
+}

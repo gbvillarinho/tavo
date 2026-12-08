@@ -9,7 +9,7 @@ import { Icon } from "./Icon";
 
 /** A new binding id, spelled as Go writes ids (upper case), so it is recognized once saved. */
 const newID = () => crypto.randomUUID().toUpperCase();
-const validName = (name: string) => /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(name);
+export const validName = (name: string) => /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(name);
 const nameRule = "Names start with a letter or _, then letters, digits, _, . or -.";
 const sameScope = (a: Scope, b: Scope) => a.kind === b.kind && (a.environment ?? "") === (b.environment ?? "");
 
