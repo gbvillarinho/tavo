@@ -204,9 +204,13 @@ func (r *resolver) record(p Problem) {
 	r.problems = append(r.problems, p)
 }
 
-func (r *resolver) expand(text string) expansion {
-	var real, display strings.Builder
-	var secret bool
+type piece struct {
+	literal bool
+	expansion
+}
+
+func (r *resolver) pieces(text string) []piece {
+	var pieces []piece
 	for _, part := range template.Parse(text) {
 		v := expansion{real: part.Value, display: part.Value}
 		if part.Kind != template.Text {
@@ -237,9 +241,18 @@ func (r *resolver) expand(text string) expansion {
 				v = result
 			}
 		}
-		real.WriteString(v.real)
-		display.WriteString(v.display)
-		secret = secret || v.secret
+		pieces = append(pieces, piece{literal: part.Kind == template.Text, expansion: v})
+	}
+	return pieces
+}
+
+func (r *resolver) expand(text string) expansion {
+	var real, display strings.Builder
+	var secret bool
+	for _, p := range r.pieces(text) {
+		real.WriteString(p.real)
+		display.WriteString(p.display)
+		secret = secret || p.secret
 	}
 	return expansion{real.String(), display.String(), secret}
 }
