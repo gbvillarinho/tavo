@@ -14,3 +14,7 @@ xcuserdata/
 *.key
 # Synthetic, self-signed loopback identity used only by TLS tests (CN "Tavo test (synthetic, untrusted)").
 !TavoKit/Tests/TavoTestSupport/Resources/self-signed-identity.p12
+node_modules/
+/dist/
+/.mygo/
+mygo_windows_*.syso
