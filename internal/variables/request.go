@@ -3,11 +3,12 @@ package variables
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/gbvillarinho/tavo/internal/model"
-	"github.com/gbvillarinho/tavo/internal/template"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/gbvillarinho/tavo/internal/model"
+	"github.com/gbvillarinho/tavo/internal/template"
 )
 
 // RequestResolution holds the request to send and a masked preview from one frozen context.
@@ -31,7 +32,7 @@ func (r RequestResolution) Redact(text string) string {
 	}
 	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
 	for _, v := range values {
-		forms := []string{v, encodePathValue(v), encodeQueryValue(v), escapeJSONString(v), percentEncode(v, "", false)}
+		forms := []string{v, model.EncodePathValue(v), model.EncodeQueryComponent(v, false), escapeJSONString(v), model.PercentEncode(v, "", false)}
 		for _, f := range forms {
 			if f != "" {
 				text = strings.ReplaceAll(text, f, Mask)
@@ -41,12 +42,17 @@ func (r RequestResolution) Redact(text string) string {
 	return text
 }
 
+// ResolveRequest substitutes every enabled field, encoding values for where they land.
 func (c Context) ResolveRequest(request model.HTTPRequest, lookup func(SecretRef) SecretLookup) RequestResolution {
 	return c.resolveRequest(request, lookup, nil)
 }
+
+// ResolveRequestWithSecretPlaceholders is ResolveRequest with Display showing each secret variable as
+// {{name}} instead of the mask, for snippets shared outside Tavo.
 func (c Context) ResolveRequestWithSecretPlaceholders(request model.HTTPRequest, lookup func(SecretRef) SecretLookup) RequestResolution {
 	return c.resolveRequest(request, lookup, func(name string) string { return "{{" + name + "}}" })
 }
+
 func (c Context) resolveRequest(request model.HTTPRequest, lookup func(SecretRef) SecretLookup, secretDisplay func(string) string) RequestResolution {
 	r := newResolver(c, lookup, secretDisplay)
 	real, display := request, request
@@ -57,7 +63,7 @@ func (c Context) resolveRequest(request model.HTTPRequest, lookup func(SecretRef
 			prefix := a.String()
 			if !p.literal {
 				if i := strings.Index(prefix, "://"); i >= 0 && strings.Contains(prefix[i+3:], "/") {
-					v = encodePathValue(v)
+					v = model.EncodePathValue(v)
 				}
 			}
 			a.WriteString(v)
@@ -149,24 +155,6 @@ func escapeJSONString(s string) string {
 			} else {
 				b.WriteRune(r)
 			}
-		}
-	}
-	return b.String()
-}
-func encodePathValue(s string) string  { return percentEncode(s, "-._~!$&'()*+,;=:@/", true) }
-func encodeQueryValue(s string) string { return percentEncode(s, "-._~!$'()*+,;=:@/?", true) }
-func percentEncode(s, allowed string, preserveEscapes bool) string {
-	var b strings.Builder
-	hex := func(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if preserveEscapes && c == '%' && i+2 < len(s) && hex(s[i+1]) && hex(s[i+2]) {
-			b.WriteString(s[i : i+3])
-			i += 2
-		} else if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune(allowed, rune(c)) {
-			b.WriteByte(c)
-		} else {
-			fmt.Fprintf(&b, "%%%02X", c)
 		}
 	}
 	return b.String()

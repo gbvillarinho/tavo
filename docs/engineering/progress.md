@@ -284,3 +284,13 @@ Verification: `gofmt -l .` produced no output; `go vet ./...`, `GOOS=linux go ve
 Review of `61936d2` and `b57625e` against `VariableContext.swift` and `RequestResolution.swift`: behavior matches. The request tests' `net.Pipe` sender is replaced with a real TCP server together with the transport (below).
 
 **Variable import** (`internal/variables/import.go`, 2 of `LocalStateTests.swift`): `.env` and flat JSON, same errors. `gofmt -l .`, `go vet ./...` (host, linux, windows) and `go test -race -count=1 ./...` passed.
+
+**HTTP transport** (`internal/transport`, 28 `@Test` of `HTTPExecutorTests.swift` and 3 of `JSONFormatterTests.swift` under the same names, plus HTTP/2 over TLS and content decoding). The request-resolution tests now send through it to a TCP server (`internal/testsupport`, on `httptest`).
+
+Decisions, each closest to the Swift behavior (to be listed in ADR 0010):
+- Proxy: `mygo/netproxy` (system settings and PAC files, `HTTP(S)_PROXY` wins, loopback direct), as URLSession did. No proxy setting was added.
+- Redirects are followed by Tavo (one `RoundTrip` per hop): 303, and 301/302 after POST, become GET without a body; credentials only on the original origin.
+- Contract changes: GET/HEAD bodies are sent with a warning; repeated headers are separate lines (Cookie is still joined with "; ", with a warning); a Basic/Digest 401 keeps its body and is not resent; response headers are not merged; request headers are written in alphabetical order.
+- Tavo adds `Accept: */*` (as URLSession did) and `Accept-Encoding: gzip, deflate`; it decodes gzip and deflate itself (no Brotli), and reports wire and decoded sizes. No `Accept-Language`.
+
+Checks: `gofmt -l .` empty; `go vet ./...` (darwin, linux, windows) and `go test -race -count=1 ./...` passed. Mutation: keeping credentials across origins fails `TestCrossOriginRedirectDropsCredentials`. Not verified: a real system proxy or PAC file.

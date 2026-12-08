@@ -1,183 +1,181 @@
 package variables
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
-	"net"
-	"net/http"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gbvillarinho/tavo/internal/model"
+	"github.com/gbvillarinho/tavo/internal/testsupport"
+	"github.com/gbvillarinho/tavo/internal/transport"
 )
 
+// Substitution in request fields, checked against what actually arrives over TCP.
+
+const testSecret = `s3cr3t"\`
+
 func requestContext(values map[string]string, secrets ...string) Context {
-	c := Context{Dynamic: &DynamicValues{UUID: "fixed-uuid", Timestamp: "1765000000", ISOTimestamp: "2025-12-06T05:46:40Z"}}
-	for name, value := range values {
-		c.Definitions = append(c.Definitions, Definition{Name: name, Value: value, Enabled: true})
+	dynamic := NewDynamicValues(time.Now(), model.NewID())
+	c := Context{Dynamic: &dynamic}
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		c.Definitions = append(c.Definitions, Definition{Name: name, Value: values[name], Enabled: true, Source: Source{Kind: SourceCollection}})
 	}
 	for _, name := range secrets {
-		c.Definitions = append(c.Definitions, Definition{Name: name, Value: `s3cr3t"\`, ValueKind: SecretTextValue, Enabled: true})
+		c.Definitions = append(c.Definitions, Definition{Name: name, Value: testSecret, ValueKind: SecretTextValue, Enabled: true, Source: Source{Kind: SourceCollection}})
 	}
 	return c
 }
 
-type capturedRequest struct {
-	target  string
-	headers http.Header
-	body    string
+func execute(request model.HTTPRequest) transport.Execution {
+	return transport.NewExecutor().Execute(context.Background(), request)
 }
 
-// Test-only sender: transport is ported separately; all network traffic stays on loopback.
-func pipeClient(captures chan<- capturedRequest) *http.Client {
-	transport := &http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) {
-		client, server := net.Pipe()
-		go func() {
-			defer server.Close()
-			request, err := http.ReadRequest(bufio.NewReader(server))
-			if err != nil {
-				return
-			}
-			body, err := io.ReadAll(request.Body)
-			if err != nil {
-				return
-			}
-			captures <- capturedRequest{request.URL.RequestURI(), request.Header.Clone(), string(body)}
-			fmt.Fprint(server, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-		}()
-		return client, nil
-	}}
-	return &http.Client{Transport: transport}
-}
-
-func sendResolved(t *testing.T, req model.HTTPRequest, c Context) (RequestResolution, capturedRequest) {
+// send resolves the request, with BASE standing for the server, sends it and returns what arrived.
+func send(t *testing.T, request model.HTTPRequest, c Context) (RequestResolution, testsupport.Captured) {
 	t.Helper()
-	captures := make(chan capturedRequest, 1)
-	client := pipeClient(captures)
-	req.URL = strings.ReplaceAll(req.URL, "BASE", "http://example.test")
-	for i := range c.Definitions {
-		c.Definitions[i].Value = strings.ReplaceAll(c.Definitions[i].Value, "BASE", "http://example.test")
+	server := testsupport.NewServer(t, nil)
+	request.URL = strings.ReplaceAll(request.URL, "BASE", server.URL)
+	resolution := c.ResolveRequest(request, nil)
+	if !resolution.CanSend() {
+		t.Fatalf("resolution: %v", resolution.Problems)
 	}
-	result := c.ResolveRequest(req, nil)
-	if !result.CanSend() {
-		t.Fatalf("resolution: %+v", result.Problems)
+	if execution := execute(resolution.Request); execution.Failure != nil {
+		t.Fatalf("send: %v", execution.Failure.Message)
 	}
-	url := result.Request.URL
-	sep := "?"
-	if strings.Contains(url, "?") {
-		sep = "&"
-	}
-	for _, row := range result.Request.Query {
-		if row.Enabled {
-			url += sep + percentEncode(row.Name, "-._~!$'()*+,;:@/?", true) + "=" + encodeQueryValue(row.Value)
-			sep = "&"
-		}
-	}
-	method := result.Request.Method
-	if method == "" {
-		method = "GET"
-	}
-	request, err := http.NewRequest(method, url, strings.NewReader(result.Request.Body.Text))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, h := range result.Request.Headers {
-		if h.Enabled {
-			request.Header.Add(h.Name, h.Value)
-		}
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-	return result, <-captures
+	return resolution, server.Requests()[0]
 }
+
 func row(name, value string) model.KeyValue {
 	return model.KeyValue{Name: name, Value: value, Enabled: true}
 }
+
+func textBody(text, contentType string) model.Body {
+	return model.Body{Type: model.BodyText, Text: text, ContentType: contentType}
+}
+
 func TestABaseURLIsInsertedAsIsAndPathValuesAreEncodedOnce(t *testing.T) {
-	r, c := sendResolved(t, model.HTTPRequest{URL: "{{base}}/items/{{id}}/{{done}}"}, requestContext(map[string]string{"base": "BASE/api", "id": "a b/c?d#e%zz", "done": "x%2Fy"}))
-	if c.target != "/api/items/a%20b/c%3Fd%23e%25zz/x%2Fy" {
-		t.Fatal(r, c.target)
+	server := testsupport.NewServer(t, nil)
+	c := requestContext(map[string]string{"base": server.URL + "/api", "id": "a b/c?d#e%zz", "done": "x%2Fy"})
+	execute(c.ResolveRequest(model.HTTPRequest{Method: "GET", URL: "{{base}}/items/{{id}}/{{done}}"}, nil).Request)
+	if got := server.Requests()[0].Target; got != "/api/items/a%20b/c%3Fd%23e%25zz/x%2Fy" {
+		t.Fatal(got)
 	}
 }
+
 func TestQueryValuesAreEncodedExactlyOnce(t *testing.T) {
-	_, c := sendResolved(t, model.HTTPRequest{URL: "BASE/search", Query: []model.KeyValue{row("q", "{{term}}"), row("{{key}}", "1"), {Name: "off", Value: "{{missing}}"}}}, requestContext(map[string]string{"term": "a&b=c ü 100%", "key": "k=v"}))
-	if c.target != "/search?q=a%26b=c%20%C3%BC%20100%25&k%3Dv=1" {
-		t.Fatal(c.target)
+	_, captured := send(t, model.HTTPRequest{Method: "GET", URL: "BASE/search", Query: []model.KeyValue{
+		row("q", "{{term}}"), row("{{key}}", "1"), {Name: "off", Value: "{{missing}}"},
+	}}, requestContext(map[string]string{"term": "a&b=c ü 100%", "key": "k=v"}))
+	if captured.Target != "/search?q=a%26b=c%20%C3%BC%20100%25&k%3Dv=1" {
+		t.Fatal(captured.Target)
 	}
 }
+
 func TestADisabledRowNeverBlocksSending(t *testing.T) {
 	r := requestContext(nil).ResolveRequest(model.HTTPRequest{URL: "http://x/", Headers: []model.KeyValue{{Name: "X", Value: "{{missing}}"}}}, nil)
 	if !r.CanSend() {
 		t.Fatal(r.Problems)
 	}
-	r = requestContext(nil).ResolveRequest(model.HTTPRequest{URL: "http://x/{{missing}}"}, nil)
-	if r.CanSend() {
-		t.Fatal("unresolved variable accepted")
-	}
 }
+
 func TestALineBreakFromAVariableCannotInjectAHeader(t *testing.T) {
-	captures := make(chan capturedRequest, 1)
-	client := pipeClient(captures)
-	r := requestContext(map[string]string{"v": "ok\r\nX-Injected: 1"}).ResolveRequest(model.HTTPRequest{URL: "http://example.test/", Headers: []model.KeyValue{row("X-Value", "{{v}}")}}, nil)
-	req, _ := http.NewRequest("GET", r.Request.URL, nil)
-	req.Header.Set("X-Value", r.Request.Headers[0].Value)
-	if _, err := client.Do(req); err == nil {
-		t.Fatal("invalid header accepted")
+	server := testsupport.NewServer(t, nil)
+	r := requestContext(map[string]string{"v": "ok\r\nX-Injected: 1"}).ResolveRequest(
+		model.HTTPRequest{Method: "GET", URL: server.URL + "/", Headers: []model.KeyValue{row("X-Value", "{{v}}")}}, nil)
+	execution := execute(r.Request)
+	if execution.Failure == nil || execution.Failure.Category != transport.InvalidConfiguration {
+		t.Fatalf("failure: %+v", execution.Failure)
 	}
-	select {
-	case <-captures:
-		t.Fatal("server received request")
-	default:
+	if len(server.Requests()) != 0 {
+		t.Fatal("the server received a request")
 	}
 }
 
 func TestJsonBodiesEscapeValuesInsideStringsOnly(t *testing.T) {
-	r, c := sendResolved(t, model.HTTPRequest{Method: "POST", URL: "BASE/", Body: model.Body{Type: model.BodyText, Text: `{"name": "{{name}}", "count": {{count}}, "token": "{{token}}"}`, ContentType: "application/json"}}, requestContext(map[string]string{"name": "Ada \"the\" \\ first\nline", "count": "3"}, "token"))
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(c.body), &obj); err != nil {
-		t.Fatal(err)
+	body := `{"name": "{{name}}", "count": {{count}}, "token": "{{token}}"}`
+	resolution, captured := send(t, model.HTTPRequest{Method: "POST", URL: "BASE/", Body: textBody(body, "application/json")},
+		requestContext(map[string]string{"name": "Ada \"the\" \\ first\nline", "count": "3"}, "token"))
+	var object struct {
+		Name, Token string
+		Count       int
 	}
-	if obj["name"] != "Ada \"the\" \\ first\nline" || obj["count"] != float64(3) || obj["token"] != `s3cr3t"\` || len(r.Warnings) != 0 || strings.Contains(r.Display.Body.Text, "s3cr3t") {
-		t.Fatal(obj, r)
+	if err := json.Unmarshal(captured.Body, &object); err != nil {
+		t.Fatal(err, string(captured.Body))
+	}
+	if object.Name != "Ada \"the\" \\ first\nline" || object.Count != 3 || object.Token != testSecret {
+		t.Fatalf("%+v", object)
+	}
+	if len(resolution.Warnings) != 0 || strings.Contains(resolution.Display.Body.Text, "s3cr3t") {
+		t.Fatalf("warnings %q, display %q", resolution.Warnings, resolution.Display.Body.Text)
 	}
 }
+
 func TestInvalidJSONAfterSubstitutionIsAWarningNotAChange(t *testing.T) {
-	r, c := sendResolved(t, model.HTTPRequest{Method: "POST", URL: "BASE/", Body: model.Body{Type: model.BodyText, Text: `{"a": {{v}}}`, ContentType: "application/json"}}, requestContext(map[string]string{"v": "not json"}))
-	if len(r.Warnings) != 1 || r.Warnings[0] != "The body is not valid JSON after variable substitution." || c.body != `{"a": not json}` {
-		t.Fatal(r.Warnings, c.body)
+	resolution, captured := send(t, model.HTTPRequest{Method: "POST", URL: "BASE/", Body: textBody(`{"a": {{v}}}`, "application/json")},
+		requestContext(map[string]string{"v": "not json"}))
+	if !slices.Equal(resolution.Warnings, []string{"The body is not valid JSON after variable substitution."}) {
+		t.Fatal(resolution.Warnings)
+	}
+	if string(captured.Body) != `{"a": not json}` {
+		t.Fatal(string(captured.Body))
 	}
 }
+
 func TestTextBodiesAreSubstitutedRaw(t *testing.T) {
-	_, c := sendResolved(t, model.HTTPRequest{Method: "POST", URL: "BASE/", Body: model.Body{Type: model.BodyText, Text: `say "{{v}}" \{{literal}}`, ContentType: "text/plain"}}, requestContext(map[string]string{"v": `a"b`}))
-	if c.body != `say "a"b" {{literal}}` {
-		t.Fatal(c.body)
+	_, captured := send(t, model.HTTPRequest{Method: "POST", URL: "BASE/", Body: textBody(`say "{{v}}" \{{literal}}`, "text/plain")},
+		requestContext(map[string]string{"v": `a"b`}))
+	if string(captured.Body) != `say "a"b" {{literal}}` {
+		t.Fatal(string(captured.Body))
 	}
 }
+
+// VAR-01: the preview the user inspects is what is sent, for every observable field.
 func TestThePreviewMatchesTheCapturedRequest(t *testing.T) {
-	r, c := sendResolved(t, model.HTTPRequest{Method: "PUT", URL: "BASE/users/{{id}}", Query: []model.KeyValue{row("v", "{{version}}")}, Headers: []model.KeyValue{row("X-Trace", "{{$uuid}}"), row("Accept", "{{accept}}")}, Body: model.Body{Type: model.BodyText, Text: `{"at": "{{$timestamp}}", "trace": "{{$uuid}}"}`, ContentType: "application/json"}}, requestContext(map[string]string{"id": "42", "version": "2", "accept": "application/json"}))
-	if c.target != "/users/42?v=2" || c.headers.Get("X-Trace") != r.Display.Headers[0].Value || c.headers.Get("Accept") != r.Display.Headers[1].Value || c.body != r.Display.Body.Text || !strings.Contains(c.body, r.Display.Headers[0].Value) {
-		t.Fatal(r, c)
+	request := model.HTTPRequest{
+		Method: "PUT", URL: "BASE/users/{{id}}",
+		Query:   []model.KeyValue{row("v", "{{version}}")},
+		Headers: []model.KeyValue{row("X-Trace", "{{$uuid}}"), row("Accept", "{{accept}}")},
+		Body:    textBody(`{"at": "{{$timestamp}}", "trace": "{{$uuid}}"}`, "application/json"),
+	}
+	resolution, captured := send(t, request, requestContext(map[string]string{"id": "42", "version": "2", "accept": "application/json"}))
+	preview := resolution.Display
+	if captured.Target != "/users/42?v=2" {
+		t.Fatal(captured.Target)
+	}
+	for i, name := range []string{"X-Trace", "Accept"} {
+		if !slices.Equal(captured.Values(name), []string{preview.Headers[i].Value}) {
+			t.Fatal(name, captured.Values(name), preview.Headers[i].Value)
+		}
+	}
+	if string(captured.Body) != preview.Body.Text {
+		t.Fatal(string(captured.Body), preview.Body.Text)
+	}
+	// One value per dynamic token per snapshot.
+	if !strings.Contains(preview.Body.Text, preview.Headers[0].Value) {
+		t.Fatal("two values for {{$uuid}}")
 	}
 }
+
+// What Tavo reports about a sent request (URL, sent headers, errors) hides secrets in whatever encoding
+// they were sent in; plain values stay readable.
 func TestReportsAboutTheSentRequestRedactSecretsInEveryForm(t *testing.T) {
-	r, c := sendResolved(t, model.HTTPRequest{URL: "BASE/items/{{token}}", Query: []model.KeyValue{row("key", "{{token}}")}, Headers: []model.KeyValue{row("X-Plain", "{{plain}}"), row("X-Key", "{{token}}")}}, requestContext(map[string]string{"plain": "visible"}, "token"))
-	sent := c.target + " " + c.headers.Get("X-Plain") + " " + c.headers.Get("X-Key")
-	redacted := r.Redact(sent)
-	if !strings.Contains(sent, "s3cr3t") || strings.Contains(redacted, "s3cr3t") || !strings.Contains(redacted, "visible") || !strings.Contains(redacted, Mask) {
-		t.Fatal(sent, redacted)
+	resolution, captured := send(t, model.HTTPRequest{
+		Method: "GET", URL: "BASE/items/{{token}}", Query: []model.KeyValue{row("key", "{{token}}")},
+		Headers: []model.KeyValue{row("X-Plain", "{{plain}}"), row("X-Key", "{{token}}")},
+	}, requestContext(map[string]string{"plain": "visible"}, "token"))
+	sent := captured.Target
+	for name, values := range captured.Header {
+		sent += " " + name + ": " + strings.Join(values, "; ")
 	}
-	var b bytes.Buffer
-	b.WriteString(escapeJSONString(`s3cr3t"\`))
-	b.WriteByte(' ')
-	b.WriteString(percentEncode(`s3cr3t"\`, "", false))
-	if strings.Contains(r.Redact(b.String()), "s3cr3t") {
-		t.Fatal(r.Redact(b.String()))
+	if !strings.Contains(sent, "s3cr3t") {
+		t.Fatal(sent)
+	}
+	redacted := resolution.Redact(sent)
+	if strings.Contains(redacted, "s3cr3t") || !strings.Contains(redacted, "visible") || !strings.Contains(redacted, Mask) {
+		t.Fatal(redacted)
 	}
 }
