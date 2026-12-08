@@ -1,10 +1,10 @@
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { events } from "./mygo";
 import { handleMenuCommand, newRequest, openCollection } from "./lib/commands";
 import type { TemplateContext } from "./lib/editor/template";
 import { shortcut } from "./lib/platform";
 import { askPending } from "./lib/prompts";
-import { start, useStore } from "./lib/store";
+import { sameItem, start, useStore } from "./lib/store";
 import { useUI } from "./lib/ui";
 import { TextPrompt } from "./components/Dialog";
 import { Logo } from "./components/Icon";
@@ -15,6 +15,7 @@ import { ResponsePane } from "./components/ResponsePane";
 import { Sidebar } from "./components/Sidebar";
 import { Split } from "./components/Split";
 import { EnvironmentMenu } from "./components/EnvironmentMenu";
+import { ReferencePopover, type OpenReference } from "./components/ReferencePopover";
 import { TabBar } from "./components/TabBar";
 
 export function App() {
@@ -37,10 +38,17 @@ export function App() {
     document.title = editor ? `${editor.document.name} — Tavo` : "Tavo";
   }, [editor?.document.name, editor]);
 
+  const [reference, setReference] = useState<OpenReference | null>(null);
+  const item = editor?.item;
   const context = useMemo<TemplateContext>(
-    () => ({ tokens: editor?.tokens ?? {}, names: editor?.completionNames ?? [] }),
-    [editor?.tokens, editor?.completionNames],
+    () => ({
+      tokens: editor?.tokens ?? {},
+      names: editor?.completionNames ?? [],
+      open: (name, anchor) => item && setReference({ item, name, anchor }),
+    }),
+    [editor?.tokens, editor?.completionNames, item],
   );
+  const closeReference = useCallback(() => setReference(null), []);
 
   return (
     <div className="app">
@@ -55,6 +63,7 @@ export function App() {
           <Start canReopen={view.window.canReopen} />
         ) : null}
       </main>
+      {reference && sameItem(reference.item, item) && <ReferencePopover open={reference} onClose={closeReference} />}
       {dialogs.map((dialog, index) =>
         dialog.kind === "text" ? <TextPrompt key={index} request={dialog.request} />
         : dialog.kind === "variables" ? <VariablesDialog key={index} collection={dialog.collection} />
