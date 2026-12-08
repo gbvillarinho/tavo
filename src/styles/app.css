@@ -487,6 +487,43 @@ kbd {
   border-bottom: var(--hairline) solid var(--line);
 }
 
+.tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 8px 12px;
+  flex: none;
+}
+
+.environment-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: 220px;
+  padding-inline: 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+}
+
+.environment-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.environment-button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.environment-button:disabled {
+  color: var(--text-disabled);
+}
+
 .tabs {
   display: flex;
   align-items: stretch;

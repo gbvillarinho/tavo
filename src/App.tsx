@@ -14,6 +14,7 @@ import { RequestEditor } from "./components/RequestEditor";
 import { ResponsePane } from "./components/ResponsePane";
 import { Sidebar } from "./components/Sidebar";
 import { Split } from "./components/Split";
+import { EnvironmentMenu } from "./components/EnvironmentMenu";
 import { TabBar } from "./components/TabBar";
 
 export function App() {
@@ -45,7 +46,7 @@ export function App() {
     <div className="app">
       <Sidebar />
       <main className="main">
-        <TabBar />
+        <TabBar><EnvironmentMenu editor={editor ?? null} /></TabBar>
         {editor ? (
           <Split key={`${editor.item.collection ?? ""}/${editor.item.request}`}
             top={<RequestEditor editor={editor} context={context} />}
