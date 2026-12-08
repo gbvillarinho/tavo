@@ -265,12 +265,13 @@ Verificação: `mygo dev` + roteiro manual da seção 9 em cada parte, e a inter
 
 | Risco | Mitigação |
 |---|---|
-| MyGo está em beta (`1.0.0-beta.6`) | Versão exata fixada; MyGo só em `main.go` + `internal/desktop`; a fase 0 valida tudo que usamos antes de portar |
+| MyGo está em beta (`1.0.0-beta.6`) | Versão exata fixada; MyGo só em `main.go`, `internal/desktop`, `internal/secrets` e o `netproxy` do `internal/transport`; a fase 0 valida tudo que usamos antes de portar |
 | Mac da empresa não roda o app (versão do macOS, chip Intel, política de TI bloqueando app sem assinatura) | Fase 0 é exatamente esse teste, com build `universal` |
 | Proxy corporativo | Medir na fase 0; suporte a variáveis de ambiente + configuração manual de proxy |
 | `mygo.Secrets` com limite de 2560 bytes e/ou sem acesso aos itens do Keychain do Swift | Valores maiores: erro claro (ou usar `go-keyring` direto, a decidir na fase 0). Itens antigos: se não forem legíveis, oferecer na primeira abertura "reinserir segredos" listando quais faltam (o resolvedor já reporta "secret not set on this Mac") |
 | Diferença de bytes no JSON gerado (diff no Git) | Testes golden portados + teste de "abrir e salvar sem mudanças" em coleções reais |
 | Lógica sutil do AppModel perdida na tradução | Portar os testes de workflow do app primeiro (fase 4) e só depois montar a interface |
+| A CLI `tavo` liga o MyGo inteiro (17 pacotes, ~15 MB) porque `internal/secrets` usa `mygo.Secrets` | Funciona no macOS (Chaveiro lido fora do app). Testar `tavo send` com segredo no Windows e num Linux sem tela antes de distribuir a CLI; se falhar, trocar só o `secrets` da CLI por uma biblioteca de keyring |
 | Interface web parecendo "site" | Fora do escopo agora (interface básica); fontes do sistema, `user-select: none` fora dos campos, menus nativos, sem cara de página |
 
 ## 11. Decisões do dono (2026-12-07)

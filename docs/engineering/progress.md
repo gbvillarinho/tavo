@@ -259,7 +259,7 @@ Ported tests: Swift's `CollectionStoreTests`, `CollectionOperationsTests` (crash
 
 Verification on this machine (Apple M2 Pro, macOS 26.5.2): `gofmt -l internal` → nothing; `go vet ./...` → no issues; `go test -race -count=1 ./...` → 62 top-level tests passed (plus subtests), 1 skipped (the opt-in credential store test); `TAVO_KEYCHAIN_TESTS=1 go test ./internal/secrets/` → passed against the real login Keychain under a test service, and `security find-generic-password -s Tavo-Test` found no item left behind. `GOOS=linux go vet ./internal/storage/` and `GOOS=windows go vet ./internal/storage/` → no issues (compiles, tests included). Not verified: running on Windows and Linux (the exclusive renames in `rename_windows.go`/`rename_linux.go` were never executed), the credential store on Windows/Linux, reading a `local.json` produced by the real Swift app (the test uses a hand-written file in its format), a collection written by the Swift app opened from disk (covered by the golden bytes, not by an actual app-written folder). Next: Phase 2 (variables resolver, `net/http` transport, `tavo send`).
 
-## Go migration, Phase 2: variable resolver in progress (2026-12-07)
+## Go migration, Phase 2: variable resolver (2026-12-07)
 
 Started `internal/variables`: scope precedence and local overrides, recursive text substitution, dynamic token snapshots supplied by the caller, distinct missing/disabled/secret/cycle/limit problems, and masked secret-derived display values. Initial tests cover precedence, overrides, missing environments, cycles, secret lookup failures and opacity, depth/size bounds and repeated dynamic values. This is a partial port: request-specific encoding and redaction, variable import, the remaining Swift tests, HTTP transport, snippets and `tavo send` are not implemented yet. Phase 2 is not complete.
 
@@ -395,3 +395,7 @@ last window quits first so its tabs are saved, and the Window menu is left out t
 Tab; menu items stay enabled and pages ignore what does not apply.
 
 Checked: gofmt, `go vet` (host, linux, windows), `go test -race -count=1 ./...`.
+
+## Code review follow-up (2026-12-08)
+
+Split `internal/workspace/variables.go` (1,082 lines) along its existing sections, without changing code: `variables.go` (context, references, usage, environment selection), `bindings.go` (saving bindings, secrets, overrides, variable import) and `environments.go`. `MIGRATION-PLAN.md` now lists every package that imports MyGo and records that the CLI links all of MyGo through `internal/secrets`. Checks: `gofmt -l .` empty; `go vet ./...` for darwin, linux and windows passed; `go test -race -count=1 ./...` → 283 passed, 3 opt-in skipped.
