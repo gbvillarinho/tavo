@@ -228,7 +228,8 @@ func snippetHeaders(r model.HTTPRequest) []HeaderField {
 	return headers
 }
 
-// ShellQuote writes 'text', with each ' as '\”: nothing inside is interpreted by the shell.
+// ShellQuote writes the text between single quotes, ending and reopening them around each single quote,
+// so nothing inside is interpreted by the shell.
 func ShellQuote(text string) string {
 	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }
