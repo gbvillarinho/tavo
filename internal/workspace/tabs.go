@@ -322,3 +322,14 @@ func (w *Workspace) forgetIfUnused(item Item, discarding bool) {
 	}
 	w.discardEditor(item)
 }
+
+// CloseOtherTabs closes the window's other tabs, except those that would lose unsaved changes.
+func (w *Workspace) CloseOtherTabs(window model.ID, keep Item) {
+	w.inWindow(window, func(s *Window) {
+		for _, tab := range slices.Clone(s.Tabs) {
+			if tab.Item != keep && !w.closingNeedsConfirmation(s, tab.Item) {
+				w.closeIn(s, tab.Item, false)
+			}
+		}
+	})
+}

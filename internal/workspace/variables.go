@@ -473,11 +473,15 @@ func (u RequestUsage) Marker(binding model.VariableBinding) *Marker {
 func (w *Workspace) Usage(item Item) RequestUsage {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	usage := RequestUsage{Uses: map[string]Use{}, Undefined: []string{}}
 	e := w.editor(item)
 	if e == nil {
-		return usage
+		return RequestUsage{Uses: map[string]Use{}, Undefined: []string{}}
 	}
+	return w.usage(e)
+}
+
+func (w *Workspace) usage(e *Editor) RequestUsage {
+	usage := RequestUsage{Uses: map[string]Use{}, Undefined: []string{}}
 	context, lookup := w.variableContext(e), w.previewLookup(w.variableCollection(e))
 	for _, name := range w.preview(e).References {
 		if _, seen := usage.Uses[name]; seen || slices.Contains(usage.Undefined, name) {

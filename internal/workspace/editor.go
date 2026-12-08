@@ -80,14 +80,12 @@ type Editor struct {
 	SavePrompt       *SavePrompt
 	// SaveSheet: a scratch request is asking where to be saved.
 	SaveSheet bool
-	// Revision counts changes the workspace made to the draft, so a view holding its own copy of it knows
-	// when to take this one.
-	Revision int
-
 	// base is the version of the file Saved was read from. Saves are refused if it no longer matches.
 	base         storage.Fingerprint
 	relativePath string
 	cancel       context.CancelFunc
+	// urlText is what was last typed in the URL field, shown as typed while it still describes the request.
+	urlText string
 }
 
 func newEditor(item Item, document model.RequestDocument) *Editor {
@@ -153,7 +151,6 @@ func (e *Editor) rebase(entry storage.RequestEntry) {
 	e.Saved, e.base, e.relativePath, e.Restriction = &saved, entry.Fingerprint, entry.RelativePath, entry.Restriction
 	e.File = FileState{Kind: FileCurrent}
 	e.KeepsMine = false
-	e.Revision++
 }
 
 // differsOnlyInPlacement: entry differs from the saved version only in name and position.
@@ -184,7 +181,6 @@ func (e *Editor) didSave(entry storage.RequestEntry, collection model.ID, submit
 	e.KeepsMine = false
 	e.VariableCollection = nil
 	e.SaveSheet = false
-	e.Revision++
 }
 
 // restoreAsConflicting is for a draft restored from the last session whose file changed (or vanished)
@@ -348,8 +344,21 @@ func (w *Workspace) UpdateDraft(item Item, document model.RequestDocument) {
 func (w *Workspace) SetDisplayURL(item Item, text string) {
 	w.edit(item, func(e *Editor) {
 		setDisplayURL(&e.Draft.HTTP, text)
-		e.Revision++
+		e.urlText = text
 	})
+}
+
+// EditRequest replaces the draft's request with what the user typed in the editor.
+func (w *Workspace) EditRequest(item Item, request model.HTTPRequest) {
+	w.edit(item, func(e *Editor) { e.Draft.HTTP = request })
+}
+
+// urlField is what the URL field shows.
+func (e *Editor) urlField() string {
+	if URLShownBy(e.Draft.HTTP, e.urlText) {
+		return e.urlText
+	}
+	return DisplayURL(e.Draft.HTTP)
 }
 
 // SetVariableCollection chooses whose variables a scratch request uses.
@@ -363,6 +372,10 @@ func (w *Workspace) KeepMine(item Item) { w.edit(item, func(e *Editor) { e.Keeps
 
 func (w *Workspace) DismissDroppedCredentials(item Item) {
 	w.edit(item, func(e *Editor) { e.DroppedCredentials = nil })
+}
+
+func (w *Workspace) DismissSendProblems(item Item) {
+	w.edit(item, func(e *Editor) { e.SendProblems = nil })
 }
 
 func (w *Workspace) DismissSendConfirmation(item Item) {

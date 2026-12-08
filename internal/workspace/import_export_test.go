@@ -96,7 +96,7 @@ func TestPastingACurlCommandFillsTheEditorWithoutSavingOrSending(t *testing.T) {
 	if !sameRequest(e.Draft.HTTP, want) || e.Running || e.LastResult != nil || e.Saved != nil {
 		t.Fatalf("draft %+v", e.Draft.HTTP)
 	}
-	w.SetRequest(e.Item, *previous)
+	w.EditRequest(e.Item, *previous)
 	old := model.NewHTTPRequest()
 	old.URL = "https://old.example.test"
 	if !sameRequest(e.Draft.HTTP, old) {

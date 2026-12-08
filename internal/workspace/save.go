@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/gbvillarinho/tavo/internal/model"
 	"github.com/gbvillarinho/tavo/internal/storage"
@@ -268,7 +269,38 @@ func (w *Workspace) StoreCredentialsAsSecrets(item Item, pending PendingSave) (I
 		}
 	}
 	e.Draft.HTTP = draft
-	e.Revision++
 	pending.Document = document
 	return w.commit(e, pending, CommitOptions{})
+}
+
+// SaveTo saves a request under name in a collection and folder, as the destination sheet does.
+func (w *Workspace) SaveTo(item Item, name string, collection model.ID, folder *model.ID) (Item, bool) {
+	defer w.changed()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	e := w.editor(item)
+	if e == nil {
+		return Item{}, false
+	}
+	e.SaveSheet = false
+	e.Draft.Name = strings.TrimSpace(name)
+	return w.commit(e, PendingSave{Document: e.Draft, Collection: collection, Folder: folder}, CommitOptions{})
+}
+
+// SaveMineAsCopy saves a draft that conflicts with its file as a new request in the same folder.
+func (w *Workspace) SaveMineAsCopy(item Item) (Item, bool) {
+	w.mu.Lock()
+	e := w.editor(item)
+	if e == nil || item.Scratch() {
+		w.mu.Unlock()
+		return Item{}, false
+	}
+	pending := PendingSave{Document: e.Draft, Collection: item.Collection}
+	if c := w.collection(item.Collection); c != nil && c.Snapshot != nil {
+		if entry, ok := c.Snapshot.Request(item.Request); ok {
+			pending.Folder = entry.Parent
+		}
+	}
+	w.mu.Unlock()
+	return w.SaveAsCopy(item, pending)
 }

@@ -139,11 +139,16 @@ type Workspace struct {
 
 	autosave    *time.Timer
 	lastSession []byte
+
+	// imports and exports are the previews of open sheets, by the key the sheet chose.
+	imports map[string]*importSession
+	exports map[string]*exportSession
 }
 
 // New returns an empty workspace; Restore fills it from the last launch.
 func New(options Options) *Workspace {
-	return &Workspace{options: options, executor: transport.NewExecutor(), editors: map[Item]*Editor{}, secretPresence: map[string]presence{}}
+	return &Workspace{options: options, executor: transport.NewExecutor(), editors: map[Item]*Editor{}, secretPresence: map[string]presence{},
+		imports: map[string]*importSession{}, exports: map[string]*exportSession{}}
 }
 
 // Restore reads local.json and the session, and opens the collections. Nothing is sent.
@@ -397,6 +402,18 @@ func (w *Workspace) HasUnsavedChangesIn(id model.ID) bool {
 	defer w.mu.Unlock()
 	for item, editor := range w.editors {
 		if item.Collection == id && editor.hasUnsavedChanges() {
+			return true
+		}
+	}
+	return false
+}
+
+// HasUnsavedChanges reports whether any open request has unsaved edits.
+func (w *Workspace) HasUnsavedChanges() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, editor := range w.editors {
+		if editor.hasUnsavedChanges() {
 			return true
 		}
 	}

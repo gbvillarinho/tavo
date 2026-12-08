@@ -46,7 +46,7 @@ func (w *Workspace) ImportAsNewCollection(ctx context.Context, plan *interchange
 		all[id] = true
 	}
 	if failed := w.storeImportedSecrets(prepared, c, all); len(failed) > 0 {
-		return c.ID, errors.New("The collection was imported, but " + unsavedSecretsMessage(failed))
+		return c.ID, &IncompleteImport{"The collection was imported, but " + unsavedSecretsMessage(failed)}
 	}
 	return c.ID, nil
 }
@@ -98,7 +98,7 @@ func (w *Workspace) ImportIntoCollection(ctx context.Context, prepared *intercha
 	}
 	w.reconcileEditors(c)
 	if late := w.storeImportedSecrets(prepared, c, replacing); len(late) > 0 {
-		return added, errors.New("The import was added, but " + unsavedSecretsMessage(late))
+		return added, &IncompleteImport{"The import was added, but " + unsavedSecretsMessage(late)}
 	}
 	return added, nil
 }
@@ -148,7 +148,7 @@ func unsavedSecretsMessage(names []string) string {
 
 // PasteCurl fills the editor from a pasted curl command. Nothing is sent or saved. handled is false when
 // the text is not a curl command (it is then pasted as text); previous is set when the request was
-// replaced, to undo it with SetRequest.
+// replaced, to undo it with EditRequest.
 func (w *Workspace) PasteCurl(ctx context.Context, item Item, text string) (previous *model.HTTPRequest, handled bool) {
 	if !interchange.LooksLikeCurl(text) {
 		return nil, false
@@ -162,7 +162,6 @@ func (w *Workspace) PasteCurl(ctx context.Context, item Item, text string) (prev
 		before := e.Draft.HTTP
 		previous = &before
 		e.Draft.HTTP = request
-		e.Revision++
 		var dropped []string
 		for _, f := range findings {
 			if f.Severity != interchange.Info {
@@ -174,14 +173,6 @@ func (w *Workspace) PasteCurl(ctx context.Context, item Item, text string) (prev
 		}
 	})
 	return previous, true
-}
-
-// SetRequest replaces the draft's HTTP request, as undoing a pasted command does.
-func (w *Workspace) SetRequest(item Item, request model.HTTPRequest) {
-	w.edit(item, func(e *Editor) {
-		e.Draft.HTTP = request
-		e.Revision++
-	})
 }
 
 // EditedRequestCount counts edited, unsaved requests inside scope. Export reads the saved files, so these

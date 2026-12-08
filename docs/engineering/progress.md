@@ -377,3 +377,21 @@ Each Swift `@Test` has a Go `func Test` with the same name; parameterized ones u
 | App | VariableSaveQueueTests | 2 | Phase 5 (frontend) | |
 | App | CodeEditingTests | 10 | Phase 5 (frontend) | |
 | App | BodyEditorTypingTests | 6 | Phase 5 (frontend) | |
+
+## Go migration, Phase 5: desktop app (in progress, 2026-12-08)
+
+Done: the Go side. `internal/workspace` builds each window's view (`view.go`; secret values never in it,
+send details redacted) and the import, export and copy sheets (`sheets.go`; blockers enforced in Go);
+`internal/desktop` binds the services, native menus (shortcuts reach pages only as `menuCommand`),
+dialogs, context menus, windows and quit handling; `main.go` starts it.
+
+Not done: `mygo.config.ts`, `package.json`, the React frontend, `mygo generate`, the Vitest ports of the
+remaining Swift tests, running the app and the manual parity checklist. The desktop layer only compiles:
+it has never been run.
+
+Decisions: the frontend keeps no draft of its own (it sends edits in order and rereads the view);
+import asks "file or folder" first (MyGo's open dialog picks one kind); on Windows and Linux closing the
+last window quits first so its tabs are saved, and the Window menu is left out to keep Ctrl+W for Close
+Tab; menu items stay enabled and pages ignore what does not apply.
+
+Checked: gofmt, `go vet` (host, linux, windows), `go test -race -count=1 ./...`.
