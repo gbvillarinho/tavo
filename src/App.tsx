@@ -8,6 +8,7 @@ import { start, useStore } from "./lib/store";
 import { useUI } from "./lib/ui";
 import { TextPrompt } from "./components/Dialog";
 import { Logo } from "./components/Icon";
+import { SaveRequestDialog } from "./components/SaveRequestDialog";
 import { RequestEditor } from "./components/RequestEditor";
 import { ResponsePane } from "./components/ResponsePane";
 import { Sidebar } from "./components/Sidebar";
@@ -53,6 +54,7 @@ export function App() {
         ) : null}
       </main>
       {dialog?.kind === "text" && <TextPrompt request={dialog.request} />}
+      {editor?.saveSheet && <SaveRequestDialog key={`${editor.item.request}`} editor={editor} />}
       <div className="visually-hidden" role="status" aria-live="polite">{announcement}</div>
     </div>
   );

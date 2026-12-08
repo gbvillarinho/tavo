@@ -1560,8 +1560,21 @@ kbd {
   font-weight: 600;
 }
 
-.dialog-body .input {
+.dialog-body .input,
+.dialog-fields .select {
   width: 100%;
+}
+
+/* Fields of a longer dialog. */
+.dialog-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.field .field-help,
+.field .field-problem {
+  min-height: 0;
+  margin-top: 4px;
 }
 
 .dialog-footer {
