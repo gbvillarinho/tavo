@@ -3,13 +3,13 @@ import { System, Variables, type BindingView, type CollectionView, type Scope, t
 import { credentialStore, thisComputer, trashName } from "../lib/platform";
 import { SaveQueue } from "../lib/saveQueue";
 import { act, call, message, refresh, useStore, zeroID } from "../lib/store";
-import { askText, closeDialog } from "../lib/ui";
+import { validName } from "../lib/editor/template";
+import { askText, closeDialog, openDialog } from "../lib/ui";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 
 /** A new binding id, spelled as Go writes ids (upper case), so it is recognized once saved. */
 const newID = () => crypto.randomUUID().toUpperCase();
-export const validName = (name: string) => /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(name);
 const nameRule = "Names start with a letter or _, then letters, digits, _, . or -.";
 const sameScope = (a: Scope, b: Scope) => a.kind === b.kind && (a.environment ?? "") === (b.environment ?? "");
 
@@ -84,6 +84,7 @@ export function VariablesDialog({ collection: initial }: { collection?: string }
     if (!entry) return;
     const index = environments.indexOf(entry);
     const choice = await System.contextMenu([
+      { id: "import", label: "Import Variables…" },
       { id: "confirm", label: "Confirm Before Sending", checked: entry.confirmBeforeSending },
       { id: "", label: "", separator: true },
       { id: "rename", label: "Rename…" },
@@ -96,6 +97,8 @@ export function VariablesDialog({ collection: initial }: { collection?: string }
     ]);
     const c = collection.id;
     switch (choice) {
+      case "import":
+        return openDialog({ kind: "importVariables", collection: c, environment: id });
       case "confirm":
         return act(() => Variables.updateEnvironment(c, id, entry.name, !entry.confirmBeforeSending));
       case "rename":

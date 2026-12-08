@@ -1992,3 +1992,61 @@ kbd {
   margin: 0;
   accent-color: var(--accent);
 }
+
+/* Import Variables. */
+.dialog.import-variables-dialog {
+  width: min(600px, calc(100vw - 48px));
+}
+
+.field-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.import-text {
+  height: auto;
+  font-family: var(--font-code);
+  min-height: 84px;
+  padding-block: 6px;
+  resize: vertical;
+}
+
+.import-rows {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.import-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto 150px;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.import-row > input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.import-name,
+.import-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-value {
+  color: var(--text-secondary);
+}
+
+.import-row .select[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--warning);
+}

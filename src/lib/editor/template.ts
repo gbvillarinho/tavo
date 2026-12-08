@@ -11,6 +11,9 @@ export interface Reference {
   name: string;
 }
 
+/** A variable name: a letter or _, then letters, digits, _, . or -. */
+export const validName = (name: string) => /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(name);
+
 const pattern = /\\\{\{|\{\{(\$?)([A-Za-z_][A-Za-z0-9_.-]*)\}\}/g;
 
 export function references(text: string, offset = 0): Reference[] {

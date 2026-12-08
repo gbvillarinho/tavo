@@ -15,6 +15,7 @@ import { ResponsePane } from "./components/ResponsePane";
 import { Sidebar } from "./components/Sidebar";
 import { Split } from "./components/Split";
 import { CreateVariableDialog } from "./components/CreateVariableDialog";
+import { ImportVariablesDialog } from "./components/ImportVariablesDialog";
 import { EnvironmentMenu } from "./components/EnvironmentMenu";
 import { ReferencePopover, type OpenReference } from "./components/ReferencePopover";
 import { TabBar } from "./components/TabBar";
@@ -68,6 +69,7 @@ export function App() {
       {dialogs.map((dialog, index) =>
         dialog.kind === "text" ? <TextPrompt key={index} request={dialog.request} />
         : dialog.kind === "variables" ? <VariablesDialog key={index} collection={dialog.collection} />
+        : dialog.kind === "importVariables" ? <ImportVariablesDialog key={index} collection={dialog.collection} environment={dialog.environment} />
         : dialog.kind === "createVariable" ? <CreateVariableDialog key={index} value={dialog.value} replace={dialog.replace} />
         : null)}
       {editor?.saveSheet && <SaveRequestDialog key={`${editor.item.request}`} editor={editor} />}

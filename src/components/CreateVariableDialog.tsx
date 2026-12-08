@@ -2,9 +2,10 @@ import { useId, useState } from "react";
 import { Variables, type BindingView, type Scope, type View } from "../mygo";
 import { credentialStore, thisComputer } from "../lib/platform";
 import { act, useStore, zeroID } from "../lib/store";
+import { validName } from "../lib/editor/template";
 import { closeDialog } from "../lib/ui";
 import { Dialog } from "./Dialog";
-import { validName } from "./VariablesDialog";
+
 
 function bindingsIn(view: View | null, scope: string, collection?: string): BindingView[] {
   if (scope === "global") return view?.globals ?? [];

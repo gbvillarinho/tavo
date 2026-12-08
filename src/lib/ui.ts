@@ -18,6 +18,7 @@ export interface TextPromptRequest {
 export type Dialog =
   | { kind: "text"; request: TextPromptRequest }
   | { kind: "variables"; collection?: string }
+  | { kind: "importVariables"; collection: string; environment?: string }
   | { kind: "snippet" }
   | { kind: "saveRequest" }
   | { kind: "newCollection" }
