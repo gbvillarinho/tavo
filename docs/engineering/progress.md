@@ -278,3 +278,9 @@ Phase 2 request resolution (2026-12-07): ported `RequestResolution.swift` into `
 All 9 `@Test` declarations in `RequestResolutionTests.swift` have individually named Go tests in `internal/variables/request_test.go`. `go test -count=1 -v ./internal/variables -run '^Test(ABaseURLIsInsertedAsIsAndPathValuesAreEncodedOnce|QueryValuesAreEncodedExactlyOnce|ADisabledRowNeverBlocksSending|ALineBreakFromAVariableCannotInjectAHeader|JsonBodiesEscapeValuesInsideStringsOnly|InvalidJSONAfterSubstitutionIsAWarningNotAChange|TextBodiesAreSubstitutedRaw|ThePreviewMatchesTheCapturedRequest|ReportsAboutTheSentRequestRedactSecretsInEveryForm)$'` ran all nine and passed. The sandbox refused local TCP listening, so these tests use `net/http.Transport` over `net.Pipe` and parse the actual HTTP wire with `http.ReadRequest`; this verifies encoding, headers and body without a TCP socket. Header injection is rejected by `net/http` before the pipe receives a request. This test-only sender is not the future production transport.
 
 Verification: `gofmt -l .` produced no output; `go vet ./...`, `GOOS=linux go vet ./...`, `GOOS=windows go vet ./...`, and `go test -race -count=1 ./...` passed. Cross-platform vet compiles but does not execute on Linux or Windows. Variable import, production transport, snippets and CLI remain to be ported and tested.
+
+## Go migration, Phase 2 continued (2026-12-07)
+
+Review of `61936d2` and `b57625e` against `VariableContext.swift` and `RequestResolution.swift`: behavior matches. The request tests' `net.Pipe` sender is replaced with a real TCP server together with the transport (below).
+
+**Variable import** (`internal/variables/import.go`, 2 of `LocalStateTests.swift`): `.env` and flat JSON, same errors. `gofmt -l .`, `go vet ./...` (host, linux, windows) and `go test -race -count=1 ./...` passed.
