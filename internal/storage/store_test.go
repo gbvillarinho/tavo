@@ -196,7 +196,7 @@ func TestExternallyDeletedFileIsReportedNotRecreated(t *testing.T) {
 	}
 }
 
-func TestUnreadableFilesAreReportedLeftUntouchedAndDoNotBlockTheRest(t *testing.T) {
+func TestUnreadableFile(t *testing.T) {
 	cases := map[string]string{
 		"malformed JSON":         `{"schemaVersion": 1, "id": `,
 		"newer schema":           `{"schemaVersion": 2, "id": "E452DF96-94C7-4667-B746-4B98C21E2211", "protocol": "http"}`,
@@ -342,7 +342,7 @@ func TestCredentialValuesAreRefusedUnlessExplicitlyAllowed(t *testing.T) {
 	}
 }
 
-func TestCredentialRowsBuiltFromVariablesSaveWithoutAPrompt(t *testing.T) {
+func TestCredentialRowsBuiltFromVariables(t *testing.T) {
 	cases := map[string]bool{
 		"Bearer {{token}}": false, "{{token}}": false, "Basic {{user}}{{password}}": false,
 		"Bearer abc123{{suffix}}": true, "Bearer abc123": true, `\{{token}}`: true,
@@ -360,7 +360,7 @@ func TestCredentialRowsBuiltFromVariablesSaveWithoutAPrompt(t *testing.T) {
 
 // MARK: File names and creation
 
-func TestRequestNamesBecomeSafeFileNames(t *testing.T) {
+func TestSafeFileName(t *testing.T) {
 	cases := map[string]string{
 		"../../etc/passwd":       "etc-passwd.request.json",
 		"":                       "request.request.json",
@@ -452,7 +452,7 @@ func TestNewFilesAreReadableOnlyByTheOwner(t *testing.T) {
 	}
 }
 
-func TestSavingKeepsTheReplacedFilesPermissions(t *testing.T) {
+func TestReplacementKeepsPermissions(t *testing.T) {
 	for _, mode := range []os.FileMode{0o600, 0o640, 0o644} {
 		store, root := newCollection(t)
 		entry := mustSave(t, store, listUsers(), SaveOptions{})
@@ -560,7 +560,7 @@ func TestASecretWithAValueInTheFileIsReadOnly(t *testing.T) {
 	}
 }
 
-func TestCredentialLikeVariablesAreRefusedUnlessAllowedAndOnlyWhenNew(t *testing.T) {
+func TestCredentialLikeValuesAreRefusedUnlessAllowedAndOnlyWhenNew(t *testing.T) {
 	store, _ := newCollection(t)
 	env := model.EnvironmentDocument{ID: model.NewID(), Name: "Dev", Variables: []model.VariableBinding{{ID: model.NewID(), Name: "api_token", Value: "abc", Enabled: true}}}
 	_, err := store.SaveEnvironment(env, SaveOptions{})

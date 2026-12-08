@@ -93,7 +93,7 @@ func TestCanonicalBytesMatchTheSwiftApp(t *testing.T) {
 	}
 }
 
-func TestHandWrittenMinimalFilesLoadWithDefaults(t *testing.T) {
+func TestHandWrittenMinimalFileLoadsWithDefaults(t *testing.T) {
 	manifest, unknown, err := ReadCollection([]byte(`{"schemaVersion": 1, "id": "0b6f2c1e-3d8a-4e5b-9c7d-1a2b3c4d5e6f", "name": "API"}`))
 	if err != nil || len(unknown) > 0 {
 		t.Fatalf("collection: %v %v", err, unknown)

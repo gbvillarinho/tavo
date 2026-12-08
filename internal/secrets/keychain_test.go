@@ -8,7 +8,7 @@ import (
 )
 
 // Uses the real credential store under a test-only service. Opt in with TAVO_KEYCHAIN_TESTS=1.
-func TestKeychainRoundTrip(t *testing.T) {
+func TestValuesAreStoredReplacedAndRemoved(t *testing.T) {
 	if os.Getenv("TAVO_KEYCHAIN_TESTS") != "1" {
 		t.Skip("set TAVO_KEYCHAIN_TESTS=1 to use the real credential store")
 	}
@@ -42,5 +42,20 @@ func TestKeychainRefusesValuesOverTheLimit(t *testing.T) {
 	err := NewKeychain("Tavo-Test").Write("unused", string(make([]byte, 2561)))
 	if err == nil {
 		t.Error("expected an error for a value over 2,560 bytes")
+	}
+}
+
+func TestServicesDoNotSeeEachOther(t *testing.T) {
+	if os.Getenv("TAVO_KEYCHAIN_TESTS") != "1" {
+		t.Skip("set TAVO_KEYCHAIN_TESTS=1 to use the real credential store")
+	}
+	account := Account(model.NewID(), model.NewID())
+	a, b := NewKeychain("Tavo-Test-"+model.NewID().String()), NewKeychain("Tavo-Test-"+model.NewID().String())
+	t.Cleanup(func() { a.Delete(account) })
+	if err := a.Write(account, "only in a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := b.Read(account); err != nil || found {
+		t.Errorf("found=%v err=%v", found, err)
 	}
 }

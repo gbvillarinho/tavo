@@ -30,9 +30,12 @@ type command struct {
 	setup                                func(*flag.FlagSet) func(context.Context, []string, streams) error
 }
 
-type streams struct{ out, err io.Writer }
+type streams struct {
+	in       io.Reader
+	out, err io.Writer
+}
 
-var commands = []command{sendCommand}
+var commands = []command{sendCommand, exportCommand, importCommand}
 
 // exitError ends the program with a message and a code.
 type exitError struct {
@@ -50,12 +53,13 @@ func usage(format string, args ...any) error { return fail(exitUsage, format, ar
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	code := run(ctx, os.Args[1:], streams{os.Stdin, os.Stdout, os.Stderr})
 	stop()
 	os.Exit(code)
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, std streams) int {
+	stdout, stderr := std.out, std.err
 	name := ""
 	if len(args) > 0 {
 		name, args = args[0], args[1:]
@@ -90,7 +94,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			err = usage("%v\nSee “tavo help %s”.", err, c.name)
 		} else {
-			err = action(ctx, positional, streams{stdout, stderr})
+			err = action(ctx, positional, std)
 		}
 		return report(err, stderr)
 	}
@@ -153,4 +157,14 @@ func list(flags *flag.FlagSet, name, help string) *[]string {
 		return nil
 	})
 	return values
+}
+
+// optional is a string flag that tells “not given” apart from an empty value.
+func optional(flags *flag.FlagSet, name, help string) **string {
+	var value *string
+	flags.Func(name, help, func(v string) error {
+		value = &v
+		return nil
+	})
+	return &value
 }

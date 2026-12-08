@@ -302,3 +302,45 @@ Checks: `gofmt -l .` empty; `go vet ./...` (darwin, linux, windows) and `go test
 Real run against a Python server on 127.0.0.1:8765 with a hand-written collection: `tavo send --collection … --request 2222… --var base=http://127.0.0.1:8765 --var 'title=Du"ne' --secret-from-env token=DEMO_TOKEN` → stderr `201 Created · 6ms · 17 bytes · http/1.0`, stdout `{"created":true}`, exit 0; the server received `POST /books?q=a%20b`, `Authorization: Bearer …` and `{"title":"Du\"ne"}`. Without the variables: the three problems listed, exit 2, nothing sent.
 
 **Phase 2 is complete.** `go test -race -count=1 ./...` and vet for darwin, linux and windows passed. Linux and Windows execution not verified.
+
+## Go migration, Phase 3: import and export (2026-12-08)
+
+`internal/interchange` ports `TavoKit/Sources/TavoKit/{Export,Import}`: export to Tavo, Postman, Insomnia, Bruno and cURL with the privacy review and exclusive publication; import from Tavo, Postman, Bruno, Insomnia, OpenAPI/Swagger, HAR, cURL and variable files. `internal/storage/imported.go` writes a new imported collection or adds to an open one through the journal. Fixtures in `testdata/import` are the Swift ones, unchanged. `tavo export` and `tavo import` keep the Swift options, report formats and exit codes.
+
+Decisions, each closest to the Swift behavior (for ADR 0010):
+- The `body-not-sent` and `repeated-header` findings are reworded for the Go transport (GET/HEAD bodies are sent; repeated headers are separate lines, Cookie joined).
+- "Keychain" is "system keychain" and "on this Mac" is "on this computer" in findings and CLI messages.
+- The cURL word splitter works on bytes, so a CRLF command splits correctly.
+- Importing refuses an `environments` folder that is a symbolic link (Swift wrote through it; `TestImportNeverWritesThroughALinkedEnvironmentsFolder`).
+- One authentication-name table is shared by all readers.
+- Test adaptations that follow the transport: `TestTheCommandSendsWhatTavoSendsAndIgnoresTheUsersCurlrc` expects two `X-Tag` lines; `TestRequestsTavoCantSendAreRefused` uses HEAD with a body. `TestAnUnrecoveredOperationBlocks` writes the journal file by hand.
+
+Checks (2026-12-08): `gofmt -l .` empty; `go vet ./...` for darwin, linux and windows and `go test -race -count=1 ./...` passed. `scripts/interop/bruno-reader.sh` with `TAVO_BRUNO_READER` set: `TestBrunoReaderParsesTheExport` passed (Bruno.app's own reader). `TAVO_KEYCHAIN_TESTS=1 go test ./internal/secrets/` passed against the login Keychain. Not verified: running on Windows or Linux; importing the Postman or Insomnia export into those applications.
+
+## Swift tests and their Go counterparts
+
+Each Swift `@Test` has a Go `func Test` with the same name; parameterized ones use subtests or a loop.
+
+| Area | Swift file | Swift | Go | Where |
+|---|---|---|---|---|
+| Storage | CollectionStoreTests | 20 | 20 | internal/storage, internal/model |
+| Storage | CollectionOperationsTests | 7 | 7 | internal/storage |
+| Storage | EnvironmentStorageTests | 11 | 11 | internal/storage |
+| Credential store | KeychainIntegrationTests | 2 | 2 (opt-in) | internal/secrets |
+| Local state, variable import, watcher | LocalStateTests | 5 | 3 (2 watcher tests in Phase 4) | internal/storage, internal/variables |
+| Variables | VariableResolutionTests | 14 | 14 | internal/variables |
+| Variables | RequestResolutionTests | 9 | 9 | internal/variables |
+| HTTP | HTTPExecutorTests | 28 | 28 | internal/transport |
+| HTTP | JSONFormatterTests | 3 | 3 | internal/transport |
+| Snippets | RequestSnippetTests | 7 | 7 | internal/transport |
+| Export | CurlExportTests | 6 | 6 | internal/transport, internal/interchange |
+| Export | NativeExportTests | 10 | 10 | internal/interchange |
+| Export | ForeignExportTests | 9 | 9 (1 opt-in) | internal/interchange |
+| Export | ExportPrivacyTests | 4 | 4 | internal/interchange |
+| Export | ExportPublisherTests | 6 | 6 | internal/interchange |
+| Import | ImportFormatTests | 11 | 11 | internal/interchange |
+| Import | ImportBehaviorTests | 21 | 21 | internal/interchange |
+| CLI | SendCommandTests | 10 | 10 | cmd/tavo |
+| CLI | ExportCommandTests | 6 | 6 | cmd/tavo |
+| CLI | ImportCommandTests | 4 | 4 | cmd/tavo |
+

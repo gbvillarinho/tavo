@@ -148,30 +148,11 @@ func (s *send) context(snapshot storage.Snapshot, overrides map[model.ID]string,
 
 	var environmentID *model.ID
 	if s.environment != "" {
-		var matches []storage.EnvironmentEntry
-		var names []string
-		for _, e := range snapshot.Environments {
-			if strings.EqualFold(e.ID().String(), s.environment) {
-				matches = append(matches, e)
-			}
-			names = append(names, "“"+e.Document.Name+"”")
+		entry, err := findEnvironment(s.environment, snapshot.Environments)
+		if err != nil {
+			return variables.Context{}, err
 		}
-		for _, e := range snapshot.Environments {
-			if e.Document.Name == s.environment {
-				matches = append(matches, e)
-			}
-		}
-		switch {
-		case len(matches) == 0:
-			available := strings.Join(names, ", ")
-			if available == "" {
-				available = "none"
-			}
-			return variables.Context{}, usage("No environment named or with id “%s”. Available: %s.", s.environment, available)
-		case len(matches) > 1:
-			return variables.Context{}, usage("More than one environment is named “%s”. Use its id instead.", s.environment)
-		}
-		id := matches[0].ID()
+		id := entry.ID()
 		environmentID = &id
 	}
 	dynamic := variables.NewDynamicValues(time.Now(), model.NewID())
