@@ -145,7 +145,7 @@ func openAPIDraft(root *node, name string, r *report) (*draft, error) {
 		if scheme == nil {
 			scheme = m.value
 		}
-		variable := variableName(key, taken)
+		variable := template.VariableName(key, taken)
 		kind, in := scheme.get("type").asString(), scheme.get("in").asString()
 		httpScheme := strings.ToLower(scheme.get("scheme").asString())
 		switch {

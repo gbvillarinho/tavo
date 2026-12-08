@@ -38,6 +38,8 @@ type Executor struct {
 	UserAgent    string
 	// roots replaces the system's trusted certificates in tests; verification is never turned off.
 	roots *x509.CertPool
+	// proxy replaces the system's proxy settings in tests.
+	proxy func(*http.Request) (*url.URL, error)
 }
 
 // NewExecutor has Tavo's limits.
@@ -82,6 +84,9 @@ func (e Executor) Execute(ctx context.Context, request model.HTTPRequest) Execut
 		DisableCompression:    true,
 		ForceAttemptHTTP2:     true,
 		ExpectContinueTimeout: time.Second,
+	}
+	if e.proxy != nil {
+		roundTripper.Proxy = e.proxy
 	}
 	if e.roots != nil {
 		roundTripper.TLSClientConfig = &tls.Config{RootCAs: e.roots}

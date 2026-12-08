@@ -317,6 +317,23 @@ Decisions, each closest to the Swift behavior (for ADR 0010):
 
 Checks (2026-12-08): `gofmt -l .` empty; `go vet ./...` for darwin, linux and windows and `go test -race -count=1 ./...` passed. `scripts/interop/bruno-reader.sh` with `TAVO_BRUNO_READER` set: `TestBrunoReaderParsesTheExport` passed (Bruno.app's own reader). `TAVO_KEYCHAIN_TESTS=1 go test ./internal/secrets/` passed against the login Keychain. Not verified: running on Windows or Linux; importing the Postman or Insomnia export into those applications.
 
+## Go migration, Phase 4: workspace (2026-12-08)
+
+`internal/workspace` is the app's state and rules (what `AppModel` and `RequestEditor` were), without a UI toolkit. `internal/desktop` has the folder watcher (`mygo.WatchFiles`).
+
+Decisions:
+
+- Tabs, windows, drafts, prompts and the session live in Go, not in the frontend (a change from the draft in the plan, section 4): windows share editors, each webview is its own JavaScript context, and the data rules stay testable in Go. The frontend keeps a copy of the draft it is typing in and takes Go's only when the editor's `Revision` changes.
+- The URL field's two-way logic is in Go (`DisplayURL`, `URLShownBy`), not `lib/url.ts`, so `URLFieldTests` are Go tests.
+- `session.json` keeps the Swift layout.
+- macOS bookmarks are not resolved. Each entry in `local.json` also stores the folder's identity (`fileID`, ignored by the Swift app); a folder renamed in place is found by it. A folder moved elsewhere needs "Open" and Relink, as a copied one did before. The Swift `bookmark` value is kept as is.
+- Finder tags are not carried over (owner decision), so `finderTagsAreAppliedToTheCollectionFolder` is not ported. `collectionsSavedByTheFirstVersionAreKept` now checks that a Swift `local.json` with a bookmark opens by its path; the `UserDefaults` list of the first version is not read.
+- Secret presence ("is there a value?") is asked without reading it: `/usr/bin/security find-generic-password` on macOS, a read elsewhere. Keychain items have no custom label: MyGo's store takes none.
+- Two data-safety fixes over the Swift behaviour: if writing the files fails after a secret was replaced in the credential store, the previous value is put back (Swift deleted the item); an unreadable `session.json` is renamed aside instead of being overwritten by the next autosave.
+- UI copy still says "Keychain" and "this Mac", as in Swift, also on Windows and Linux.
+
+Checks (2026-12-08): `gofmt -l .` empty; `go vet ./...` for darwin, linux and windows and `go test -race -count=1 ./...` passed. `TAVO_KEYCHAIN_TESTS=1 go test ./internal/secrets/` (now including the presence check) passed. Not verified: the watcher and folder identity on Windows and Linux.
+
 ## Swift tests and their Go counterparts
 
 Each Swift `@Test` has a Go `func Test` with the same name; parameterized ones use subtests or a loop.
@@ -327,7 +344,7 @@ Each Swift `@Test` has a Go `func Test` with the same name; parameterized ones u
 | Storage | CollectionOperationsTests | 7 | 7 | internal/storage |
 | Storage | EnvironmentStorageTests | 11 | 11 | internal/storage |
 | Credential store | KeychainIntegrationTests | 2 | 2 (opt-in) | internal/secrets |
-| Local state, variable import, watcher | LocalStateTests | 5 | 3 (2 watcher tests in Phase 4) | internal/storage, internal/variables |
+| Local state, variable import, watcher | LocalStateTests | 5 | 5 | internal/storage, internal/variables, internal/desktop |
 | Variables | VariableResolutionTests | 14 | 14 | internal/variables |
 | Variables | RequestResolutionTests | 9 | 9 | internal/variables |
 | HTTP | HTTPExecutorTests | 28 | 28 | internal/transport |
@@ -343,4 +360,20 @@ Each Swift `@Test` has a Go `func Test` with the same name; parameterized ones u
 | CLI | SendCommandTests | 10 | 10 | cmd/tavo |
 | CLI | ExportCommandTests | 6 | 6 | cmd/tavo |
 | CLI | ImportCommandTests | 4 | 4 | cmd/tavo |
-
+| App | WorkflowTests | 9 | 9 | internal/workspace |
+| App | VariableWorkflowTests | 13 | 13 | internal/workspace |
+| App | SessionTests | 7 | 7 | internal/workspace |
+| App | ExternalChangeTests | 5 | 5 | internal/workspace |
+| App | ImportWorkflowTests | 4 | 4 | internal/workspace |
+| App | ExportWorkflowTests | 2 | 2 | internal/workspace |
+| App | ReferenceEditingTests | 3 | 3 | internal/workspace |
+| App | VariableUsageTests | 3 | 3 | internal/workspace |
+| App | URLFieldTests | 4 | 4 | internal/workspace |
+| App | CollectionRequestCreationTests | 2 | 2 | internal/workspace |
+| App | CollectionDestinationTests | 3 | 2 (Finder tags removed) | internal/workspace |
+| App | HeaderMaskingTests | 2 | 2 | internal/workspace |
+| App | TransportSecurityTests | 2 | 2 | internal/transport |
+| App | ResponsePreviewTests | 3 | 1 (2 tokenizer tests in Phase 5) | internal/workspace |
+| App | VariableSaveQueueTests | 2 | Phase 5 (frontend) | |
+| App | CodeEditingTests | 10 | Phase 5 (frontend) | |
+| App | BodyEditorTypingTests | 6 | Phase 5 (frontend) | |

@@ -3,7 +3,12 @@
 // name) is ordinary text, so JSON or templating syntax in a body is not mistaken for a reference.
 package template
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
 // Kind tells what a Part is.
 type Kind int
@@ -108,3 +113,31 @@ func Parse(text string) []Part {
 func isNameStart(c byte) bool { return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '_' }
 
 func isNameChar(c byte) bool { return isNameStart(c) || c >= '0' && c <= '9' || c == '.' || c == '-' }
+
+// VariableName is a valid, unused variable name derived from a header, parameter or other label.
+func VariableName(label string, taken map[string]bool) string {
+	name := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("_.-", r) {
+			return r
+		}
+		return '_'
+	}, strings.ToLower(label))
+	if !IsValidName(name) {
+		name = "_" + name
+	}
+	candidate := name
+	for suffix := 2; taken[candidate]; suffix++ {
+		candidate = name + "_" + strconv.Itoa(suffix)
+	}
+	return candidate
+}
+
+// SplitScheme splits "Bearer abc" so the authorization scheme stays visible around a reference.
+func SplitScheme(value string) (scheme, rest string, ok bool) {
+	scheme, rest, ok = strings.Cut(strings.TrimLeft(value, " "), " ")
+	rest = strings.TrimLeft(rest, " ")
+	if !ok || rest == "" || utf8.RuneCountInString(scheme) > 12 || strings.ContainsFunc(scheme, func(r rune) bool { return !unicode.IsLetter(r) }) {
+		return "", value, false
+	}
+	return scheme, rest, true
+}

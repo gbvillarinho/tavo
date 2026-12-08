@@ -18,6 +18,8 @@ type Store interface {
 	Write(account, value string) error
 	// Delete removes the value; removing one that doesn't exist succeeds.
 	Delete(account string) error
+	// Contains reports whether there is a value, without reading it where reading could ask for access.
+	Contains(account string) (bool, error)
 }
 
 // Account is the account of a secret binding in a collection, keyed by this computer's identity for the
@@ -34,10 +36,13 @@ const Service = "Tavo"
 
 // Keychain stores secrets in the system credential store: the login Keychain on macOS, the Credential
 // Manager on Windows and the Secret Service on Linux.
-type Keychain struct{ service mygo.SecretsModule }
+type Keychain struct {
+	service mygo.SecretsModule
+	name    string
+}
 
 // NewKeychain returns the store for service (Service for the app; tests use their own).
-func NewKeychain(service string) Keychain { return Keychain{mygo.Secrets.Service(service)} }
+func NewKeychain(service string) Keychain { return Keychain{mygo.Secrets.Service(service), service} }
 
 func (k Keychain) Read(account string) (string, bool, error) {
 	value, err := k.service.Get(account)
@@ -123,6 +128,11 @@ func (m *Memory) Delete(account string) error {
 	}
 	delete(m.values, account)
 	return nil
+}
+
+func (m *Memory) Contains(account string) (bool, error) {
+	_, found, err := m.Read(account)
+	return found, err
 }
 
 // Values returns a copy of everything stored.

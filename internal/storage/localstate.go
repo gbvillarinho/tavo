@@ -36,6 +36,9 @@ type LocalCollection struct {
 	// InSidebar is false once removed from the sidebar. The entry is kept so that adding the collection
 	// again finds its secret values, overrides and environment.
 	InSidebar bool `json:"inSidebar"`
+	// FileID identifies the folder itself, so a rename next to where it was is followed. The Swift app used
+	// the bookmark for that.
+	FileID string `json:"fileID,omitempty"`
 }
 
 // CollectionAt returns the workspace entry for a collection directory, preferring one in the sidebar.
@@ -134,6 +137,9 @@ func (s LocalState) Object() jsonfile.Object {
 		o := jsonfile.Object{"id": c.ID, "bookmark": c.Bookmark, "path": c.Path, "overrides": overrides, "inSidebar": c.InSidebar}
 		if c.ManifestID != nil {
 			o["manifestID"] = *c.ManifestID
+		}
+		if c.FileID != "" {
+			o["fileID"] = c.FileID
 		}
 		if c.ActiveEnvironment != nil {
 			o["activeEnvironment"] = *c.ActiveEnvironment

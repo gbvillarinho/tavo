@@ -19,6 +19,9 @@ func TestValuesAreStoredReplacedAndRemoved(t *testing.T) {
 	if _, found, err := store.Read(account); err != nil || found {
 		t.Fatalf("before write: found=%v err=%v", found, err)
 	}
+	if found, err := store.Contains(account); err != nil || found {
+		t.Fatalf("contains before write: found=%v err=%v", found, err)
+	}
 	for _, value := range []string{"first-ãé", "second"} {
 		if err := store.Write(account, value); err != nil {
 			t.Fatal(err)
@@ -26,6 +29,9 @@ func TestValuesAreStoredReplacedAndRemoved(t *testing.T) {
 		if got, found, err := store.Read(account); err != nil || !found || got != value {
 			t.Fatalf("read %q found=%v err=%v, want %q", got, found, err, value)
 		}
+	}
+	if found, err := store.Contains(account); err != nil || !found {
+		t.Fatalf("contains: found=%v err=%v", found, err)
 	}
 	if err := store.Delete(account); err != nil {
 		t.Fatal(err)

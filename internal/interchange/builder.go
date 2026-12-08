@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/gbvillarinho/tavo/internal/model"
 	"github.com/gbvillarinho/tavo/internal/storage"
@@ -255,41 +253,13 @@ func (b *builder) secretReference(fieldName, value string) string {
 	if name, ok := b.secretsByValue[key]; ok {
 		return name
 	}
-	name := variableName(fieldName, b.taken)
+	name := template.VariableName(fieldName, b.taken)
 	b.taken[name] = true
 	secret := model.VariableBinding{ID: model.NewID(), Name: name, Secret: true, Enabled: true, Description: "Imported credential"}
 	b.createdSecrets = append(b.createdSecrets, secret)
 	b.secretValues[secret.ID] = value
 	b.secretsByValue[key] = name
 	return name
-}
-
-// variableName is a valid, unused variable name derived from a header, parameter or other label.
-func variableName(fieldName string, taken map[string]bool) string {
-	name := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("_.-", r) {
-			return r
-		}
-		return '_'
-	}, strings.ToLower(fieldName))
-	if !template.IsValidName(name) {
-		name = "_" + name
-	}
-	candidate := name
-	for suffix := 2; taken[candidate]; suffix++ {
-		candidate = name + "_" + strconv.Itoa(suffix)
-	}
-	return candidate
-}
-
-// authScheme splits "Bearer abc" so the scheme stays visible around the reference.
-func authScheme(value string) (scheme, rest string, ok bool) {
-	scheme, rest, ok = strings.Cut(strings.TrimLeft(value, " "), " ")
-	rest = strings.TrimLeft(rest, " ")
-	if !ok || rest == "" || utf8.RuneCountInString(scheme) > 12 || strings.ContainsFunc(scheme, func(r rune) bool { return !unicode.IsLetter(r) }) {
-		return "", value, false
-	}
-	return scheme, rest, true
 }
 
 func (b *builder) reviewRequest(http model.HTTPRequest, entity Entity) model.HTTPRequest {
@@ -306,7 +276,7 @@ func (b *builder) reviewRequest(http model.HTTPRequest, entity Entity) model.HTT
 				b.report.add("credential-plain-text", Security, entity, fieldName, "A value that looks like a credential is kept in the collection files.")
 				continue
 			}
-			scheme, value, ok := authScheme(header.Value)
+			scheme, value, ok := template.SplitScheme(header.Value)
 			if ok {
 				scheme += " "
 			}
