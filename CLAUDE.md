@@ -20,7 +20,7 @@ A local-first desktop API client for macOS, Windows and Linux (Go + MyGo, React 
 - Introduce abstractions only for a real boundary, meaningful shared behavior or demonstrated complexity. Do not force a particular architecture onto every feature.
 - Keep UI, request execution and persistence concerns separate where useful. Make state ownership explicit; avoid unnecessary view models and duplicated state.
 - Use `context.Context` for cancellation, guard shared state with a mutex owned by one type, and keep file and network work out of the UI. Run tests with `-race` where concurrency matters.
-- Use MyGo's native menus, dialogs, clipboard, trash and credential store instead of web imitations. Follow platform conventions (⌘ on macOS, Ctrl elsewhere) and the owner's visual designs.
+- Use MyGo's native menus, dialogs, clipboard, trash and credential store instead of web imitations. Inside the page, the UI is web with its own consistent design (see `docs/design/design-system.md`), not an imitation of macOS controls. Follow platform conventions for shortcuts and their names (⌘ on macOS, Ctrl elsewhere).
 - Prefer the standard library and existing dependencies. Justify new dependencies. Write clear names and comments that explain non-obvious decisions, not the code itself.
 
 ## Testing

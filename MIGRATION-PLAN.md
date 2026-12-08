@@ -27,7 +27,7 @@ Documento de trabalho em português; quando a migração terminar, vira um ADR e
 | Shell desktop | MyGo `v1.0.0-beta.6`, versão exata fixada | Webview nativo (WKWebView, WebView2, WebKitGTK 6), sem cgo, bindings tipados |
 | Frontend | TypeScript + Vite (template padrão do MyGo) + **React 19** (escolha do dono) | Estado compartilhado (barra lateral, abas, modais) em poucos stores Zustand: um store pequeno por assunto, sem Redux nem Context aninhado |
 | Editor de código | CodeMirror 6, com um componente React próprio e fino (sem wrapper de terceiros) | Substitui `CodeEditing`, `CodeSurface`, `TemplateTextView` e `LineNumberRuler`: realce de JSON, pares automáticos, colchete correspondente, números de linha, decorações `{{var}}`, autocompletar `{{` |
-| CSS | CSS puro com variáveis (claro/escuro via `prefers-color-scheme`) | Interface básica por enquanto; sem Tailwind |
+| CSS | CSS puro com variáveis em OKLCH (claro/escuro via `prefers-color-scheme`) | Visual web próprio (decisão de 2026-12-08); sem Tailwind |
 | CLI | Pacote `flag` da biblioteca padrão, com subcomandos | Três comandos (`send`, `import`, `export`); não justifica o Cobra |
 | YAML | `go.yaml.in/yaml/v3` (continuação oficial do yaml.v3), via API de `Node` | Recusamos anchors/aliases/tags e aplicamos limites de profundidade em cima do `Node`. Substitui o leitor YAML feito à mão. Confirmar licença e manutenção antes de fixar a versão |
 | Syscalls | `golang.org/x/sys` | Rename exclusivo (`renamex_np`/`renameat2`) e `O_NOFOLLOW` |
@@ -272,7 +272,7 @@ Verificação: `mygo dev` + roteiro manual da seção 9 em cada parte, e a inter
 | Diferença de bytes no JSON gerado (diff no Git) | Testes golden portados + teste de "abrir e salvar sem mudanças" em coleções reais |
 | Lógica sutil do AppModel perdida na tradução | Portar os testes de workflow do app primeiro (fase 4) e só depois montar a interface |
 | A CLI `tavo` liga o MyGo inteiro (17 pacotes, ~15 MB) porque `internal/secrets` usa `mygo.Secrets` | Funciona no macOS (Chaveiro lido fora do app). Testar `tavo send` com segredo no Windows e num Linux sem tela antes de distribuir a CLI; se falhar, trocar só o `secrets` da CLI por uma biblioteca de keyring |
-| Interface web parecendo "site" | Fora do escopo agora (interface básica); fontes do sistema, `user-select: none` fora dos campos, menus nativos, sem cara de página |
+| Interface web parecendo "site" | Decisão do dono (2026-12-08): a interface é web com visual próprio, limpo e igual nos três sistemas, sem imitar controles do macOS; mantém o layout do app Swift. Menus, diálogos, área de transferência e lixeira continuam nativos. Fontes do sistema e `user-select: none` fora dos campos |
 
 ## 11. Decisões do dono (2026-12-07)
 

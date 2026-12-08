@@ -10,7 +10,7 @@ Read `docs/README.md`, the PRD, relevant specifications and implementation plan 
 - No Tavo account, telemetry, tracking, remote crash reports, proprietary backend, remote licensing, automatic update checks or unsolicited application network requests. OAuth for target APIs is not a Tavo login.
 - Local, versionable collection definitions. The on-disk format stays byte-compatible with what the Swift app wrote (schema v1). Never silently discard data, overwrite external changes, expose secrets or claim unimplemented behavior works.
 - Complete scope: HTTP/REST, GraphQL, WebSocket, SSE, gRPC, import/export, variables/environments, authentication, history, scripting, runner and CLI. Dependency-driven milestones are not reduced releases.
-- Owner designs the visual interface. Use a plain, functional temporary layout until designs arrive. Do not invent branding, decorative components or complex dashboards.
+- The interface is a web interface with its own look, clean and the same on macOS, Windows and Linux (owner decision, 2026-12-08). It keeps the Swift app's layout (one margin, Send as the only accent, text tabs, the response status line, the Vesper code colors, the owner's "Round trip" logo) but does not imitate macOS controls inside the page. Menus, file dialogs, clipboard, Trash and the credential store stay native through MyGo. Do not invent branding, decorative components or complex dashboards.
 
 ## Engineering workflow
 
