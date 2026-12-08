@@ -1,0 +1,87 @@
+import { useEffect, useMemo } from "react";
+import { events } from "./mygo";
+import { handleMenuCommand, newRequest, openCollection } from "./lib/commands";
+import type { TemplateContext } from "./lib/editor/template";
+import { shortcut } from "./lib/platform";
+import { askPending } from "./lib/prompts";
+import { start, useStore } from "./lib/store";
+import { useUI } from "./lib/ui";
+import { TextPrompt } from "./components/Dialog";
+import { Logo } from "./components/Icon";
+import { RequestEditor } from "./components/RequestEditor";
+import { ResponsePane } from "./components/ResponsePane";
+import { Sidebar } from "./components/Sidebar";
+import { Split } from "./components/Split";
+import { TabBar } from "./components/TabBar";
+
+export function App() {
+  const view = useStore((s) => s.view);
+  const editor = view?.editor;
+  const dialog = useUI((s) => s.dialog);
+  const announcement = useUI((s) => s.announcement);
+
+  useEffect(() => {
+    const stopView = start();
+    const stopMenu = events.menuCommand.on((command) => void handleMenuCommand(command));
+    return () => (stopView(), stopMenu());
+  }, []);
+
+  useEffect(() => {
+    if (view) askPending(view);
+  }, [view]);
+
+  useEffect(() => {
+    document.title = editor ? `${editor.document.name} — Tavo` : "Tavo";
+  }, [editor?.document.name, editor]);
+
+  const context = useMemo<TemplateContext>(
+    () => ({ tokens: editor?.tokens ?? {}, names: editor?.completionNames ?? [] }),
+    [editor?.tokens, editor?.completionNames],
+  );
+
+  return (
+    <div className="app">
+      <Sidebar />
+      <main className="main">
+        <TabBar />
+        {editor ? (
+          <Split key={`${editor.item.collection ?? ""}/${editor.item.request}`}
+            top={<RequestEditor editor={editor} context={context} />}
+            bottom={<ResponsePane editor={editor} />} />
+        ) : view ? (
+          <Start canReopen={view.window.canReopen} />
+        ) : null}
+      </main>
+      {dialog?.kind === "text" && <TextPrompt request={dialog.request} />}
+      <div className="visually-hidden" role="status" aria-live="polite">{announcement}</div>
+    </div>
+  );
+}
+
+/** With no tab open: what to do next. */
+function Start({ canReopen }: { canReopen: boolean }) {
+  const actions = [
+    { title: "New Request", keys: shortcut("Mod+N"), run: () => void newRequest() },
+    { title: "Open Collection…", keys: shortcut("Mod+O"), run: () => void openCollection() },
+    ...(canReopen ? [{ title: "Reopen Closed Tab", keys: shortcut("Mod+Shift+T"), run: () => handleMenuCommand("reopenTab") }] : []),
+  ];
+  return (
+    <div className="start">
+      <div className="start-content">
+        <Logo size={44} />
+        <h1>Start a request</h1>
+        <p className="secondary">Create a request or open a collection to get started.</p>
+        <ul className="start-actions">
+          {actions.map((action) => (
+            <li key={action.title}>
+              <button type="button" onClick={action.run}>
+                <span>{action.title}</span>
+                <kbd aria-hidden="true">{action.keys}</kbd>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}

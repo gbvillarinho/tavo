@@ -1,0 +1,134 @@
+/* Tavo's design tokens. The palette comes from the "Round trip" logo: graphite neutrals (hue 270) and the
+   origin dot's green as the one accent, which only Send fills. Code colors are Vesper's. Light and dark
+   follow the system; components use these roles, never raw values. */
+
+:root {
+  color-scheme: light dark;
+
+  --font-ui: system-ui, -apple-system, "Segoe UI", "Noto Sans", Ubuntu, Cantarell, sans-serif;
+  --font-code: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  /* Two sizes carry the request area, as in the Swift app: body and secondary. */
+  --text-body: 13px;
+  --text-small: 12px;
+  --text-title: 15px;
+  --leading: 1.45;
+
+  /* One horizontal margin for tabs, URL bar, section tabs, rows, code surfaces and the response. */
+  --margin: 16px;
+  --bar: 36px;
+  --control: 28px;
+  --radius: 6px;
+  --radius-dialog: 12px;
+  --hairline: 1px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --duration: 150ms;
+
+  /* Light */
+  --surface: oklch(0.995 0.001 270);
+  --chrome: oklch(0.972 0.003 270);
+  --hover: oklch(0.22 0.01 270 / 0.05);
+  --pressed: oklch(0.22 0.01 270 / 0.09);
+  --selected: oklch(0.22 0.01 270 / 0.08);
+  --text: oklch(0.227 0.006 270);
+  --text-secondary: oklch(0.46 0.01 270);
+  --text-tertiary: oklch(0.6 0.008 270);
+  --text-disabled: oklch(0.7 0.006 270);
+  --line: oklch(0.227 0.01 270 / 0.1);
+  --line-strong: oklch(0.227 0.01 270 / 0.18);
+
+  --accent: oklch(0.52 0.115 160);
+  --accent-pressed: oklch(0.46 0.11 160);
+  --on-accent: oklch(0.99 0.005 160);
+  --focus: oklch(0.6 0.13 160);
+
+  --danger: oklch(0.52 0.17 27);
+  --danger-soft: oklch(0.52 0.17 27 / 0.08);
+  --warning: oklch(0.55 0.12 65);
+  --warning-soft: oklch(0.72 0.14 75 / 0.14);
+  --info-soft: oklch(0.22 0.01 270 / 0.04);
+
+  --method-get: oklch(0.53 0.106 155);
+  --method-post: oklch(0.525 0.12 63);
+  --method-put: oklch(0.507 0.148 259);
+  --method-patch: oklch(0.521 0.151 302);
+  --method-delete: oklch(0.518 0.163 27);
+
+  --status-2xx: oklch(0.5 0.11 155);
+  --status-3xx: oklch(0.5 0.14 259);
+  --status-4xx: oklch(0.52 0.12 63);
+  --status-5xx: oklch(0.52 0.17 27);
+
+  --code-key: oklch(0.509 0.133 48.6);
+  --code-string: oklch(0.517 0.098 172.3);
+  --code-punctuation: var(--text-secondary);
+  --code-current-line: oklch(0.227 0.01 270 / 0.035);
+  --code-match: oklch(0.227 0.01 270 / 0.12);
+  --reference: var(--accent);
+
+  --elevation-popover:
+    0 0 0 1px oklch(0.2 0.01 270 / 0.08),
+    0 2px 4px oklch(0.2 0.01 270 / 0.06),
+    0 12px 28px -6px oklch(0.2 0.01 270 / 0.18);
+  --backdrop: oklch(0.2 0.01 270 / 0.28);
+}
+
+@media (min-resolution: 2dppx) {
+  :root {
+    --hairline: 0.5px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: oklch(0.215 0.006 270);
+    --chrome: oklch(0.19 0.006 270);
+    --hover: oklch(0.96 0.005 95 / 0.06);
+    --pressed: oklch(0.96 0.005 95 / 0.1);
+    --selected: oklch(0.96 0.005 95 / 0.09);
+    --text: oklch(0.945 0.005 95);
+    --text-secondary: oklch(0.74 0.006 270);
+    --text-tertiary: oklch(0.6 0.006 270);
+    --text-disabled: oklch(0.48 0.006 270);
+    /* Solid lines sit quietly on dark surfaces; translucent white ones glow. */
+    --line: oklch(0.29 0.006 270);
+    --line-strong: oklch(0.36 0.007 270);
+
+    --accent: oklch(0.72 0.13 160);
+    --accent-pressed: oklch(0.66 0.12 160);
+    --on-accent: oklch(0.2 0.03 160);
+    --focus: oklch(0.72 0.13 160);
+
+    --danger: oklch(0.72 0.13 25);
+    --danger-soft: oklch(0.72 0.13 25 / 0.12);
+    --warning: oklch(0.8 0.11 75);
+    --warning-soft: oklch(0.8 0.11 75 / 0.1);
+    --info-soft: oklch(0.96 0.005 95 / 0.04);
+
+    --method-get: oklch(0.746 0.112 156);
+    --method-post: oklch(0.761 0.117 71);
+    --method-put: oklch(0.73 0.099 259);
+    --method-patch: oklch(0.739 0.1 301);
+    --method-delete: oklch(0.722 0.123 25);
+
+    --status-2xx: oklch(0.76 0.11 156);
+    --status-3xx: oklch(0.74 0.1 259);
+    --status-4xx: oklch(0.78 0.11 71);
+    --status-5xx: oklch(0.73 0.13 25);
+
+    --code-key: oklch(0.869 0.088 60.7);
+    --code-string: oklch(0.93 0.103 175.1);
+    --code-current-line: oklch(0.96 0.005 95 / 0.045);
+    --code-match: oklch(0.96 0.005 95 / 0.16);
+
+    --elevation-popover: 0 0 0 1px oklch(0.96 0.005 95 / 0.1), 0 12px 28px -6px oklch(0 0 0 / 0.5);
+    --backdrop: oklch(0 0 0 / 0.45);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --line: var(--text-tertiary);
+    --text-secondary: var(--text);
+  }
+}
