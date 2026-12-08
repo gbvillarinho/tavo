@@ -23,6 +23,7 @@ body {
   font-synthesis: none;
   overflow: hidden;
   /* A desktop window: only content is selectable, not the chrome. */
+  -webkit-user-select: none;
   user-select: none;
   cursor: default;
 }
@@ -60,6 +61,7 @@ kbd {
 
 .selectable,
 .selectable * {
+  -webkit-user-select: text;
   user-select: text;
   cursor: auto;
 }
@@ -742,6 +744,7 @@ kbd {
 .banner-text {
   flex: 1;
   text-wrap: pretty;
+  -webkit-user-select: text;
   user-select: text;
 }
 
@@ -1426,6 +1429,7 @@ kbd {
 }
 
 .response-body .cm-content {
+  -webkit-user-select: text;
   user-select: text;
 }
 
@@ -1899,6 +1903,7 @@ kbd {
 
 .revealed {
   font-size: var(--text-small);
+  -webkit-user-select: text;
   user-select: text;
   overflow-wrap: anywhere;
 }
@@ -1952,6 +1957,7 @@ kbd {
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  -webkit-user-select: text;
   user-select: text;
 }
 
@@ -2049,4 +2055,10 @@ kbd {
 
 .import-row .select[aria-invalid="true"] {
   box-shadow: inset 0 0 0 1px var(--warning);
+}
+
+.field-help.path {
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
 }

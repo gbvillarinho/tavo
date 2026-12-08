@@ -273,6 +273,7 @@ export function Sidebar() {
       separator();
       add("Rename…", () => rename(row));
       add("Duplicate", () => act(() => Library.duplicate(row.collection.id, row.node.id)));
+      add("Move To…", () => openDialog({ kind: "moveTo", collection: row.collection.id, id: row.node.id }));
       separator();
       add(`Show in ${fileManager}`, () => act(() => System.reveal(row.node.path)));
       separator();
@@ -282,6 +283,7 @@ export function Sidebar() {
       separator();
       add("Rename…", () => rename(row));
       add("Duplicate", () => act(() => Library.duplicate(row.collection!.id, row.node!.id)));
+      add("Move To…", () => openDialog({ kind: "moveTo", collection: row.collection!.id, id: row.node!.id }));
       separator();
       add(`Show in ${fileManager}`, () => act(() => System.reveal(row.node!.path)));
       separator();
