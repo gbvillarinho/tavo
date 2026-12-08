@@ -1,0 +1,20 @@
+headers {
+  X-Client: fixture
+}
+
+auth {
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  baseUrl: https://api.example.test
+  ~legacyUrl: https://old.example.test
+}
+
+docs {
+  Collection docs.
+}

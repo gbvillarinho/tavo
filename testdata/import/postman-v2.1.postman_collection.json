@@ -1,0 +1,129 @@
+{
+	"info": {
+		"_postman_id": "8a5b2a4e-2a9c-4a7e-9a39-4c3f1f0a1b2c",
+		"name": "Fixture Store",
+		"description": "Store API used by the import tests.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "1234567"
+	},
+	"item": [
+		{
+			"name": "Catalog",
+			"description": "Catalog endpoints",
+			"item": [
+				{
+					"name": "List items",
+					"request": {
+						"method": "GET",
+						"header": [
+							{ "key": "Accept", "value": "application/json", "type": "text" },
+							{ "key": "X-Tag", "value": "one", "type": "text" },
+							{ "key": "X-Tag", "value": "two", "type": "text" },
+							{ "key": "X-Debug", "value": "1", "type": "text", "disabled": true }
+						],
+						"url": {
+							"raw": "{{baseUrl}}/items?page=2&tag=a&tag=b",
+							"host": ["{{baseUrl}}"],
+							"path": ["items"],
+							"query": [
+								{ "key": "page", "value": "2" },
+								{ "key": "tag", "value": "a" },
+								{ "key": "tag", "value": "b" },
+								{ "key": "draft", "value": "true", "disabled": true }
+							]
+						},
+						"description": "Returns a page of items."
+					},
+					"response": []
+				},
+				{
+					"name": "Nested",
+					"item": [
+						{
+							"name": "Get item",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{baseUrl}}/items/:itemId",
+									"host": ["{{baseUrl}}"],
+									"path": ["items", ":itemId"],
+									"variable": [{ "key": "itemId", "value": "{{itemId}}" }]
+								}
+							},
+							"response": [
+								{ "name": "OK", "originalRequest": { "method": "GET", "url": "" }, "code": 200, "body": "{}" }
+							]
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "Create item",
+			"event": [
+				{ "listen": "prerequest", "script": { "exec": ["pm.variables.set('n', 1)"], "type": "text/javascript" } },
+				{ "listen": "test", "script": { "exec": ["pm.test('ok', () => {})"], "type": "text/javascript" } }
+			],
+			"request": {
+				"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+				"method": "POST",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"name\": \"Lamp\",\n  \"id\": \"{{$guid}}\",\n  \"at\": {{$timestamp}}\n}",
+					"options": { "raw": { "language": "json" } }
+				},
+				"url": { "raw": "{{baseUrl}}/items", "host": ["{{baseUrl}}"], "path": ["items"] }
+			},
+			"response": []
+		},
+		{
+			"name": "Login",
+			"request": {
+				"auth": { "type": "noauth" },
+				"method": "POST",
+				"header": [{ "key": "Authorization", "value": "Basic Zml4dHVyZTpub3QtYS1yZWFsLXBhc3N3b3Jk" }],
+				"body": {
+					"mode": "urlencoded",
+					"urlencoded": [
+						{ "key": "user", "value": "ada lovelace", "type": "text" },
+						{ "key": "remember", "value": "yes", "type": "text", "disabled": true }
+					]
+				},
+				"url": { "raw": "https://auth.example.test/login", "protocol": "https", "host": ["auth", "example", "test"], "path": ["login"] }
+			},
+			"response": []
+		},
+		{
+			"name": "Upload",
+			"request": {
+				"auth": { "type": "oauth2", "oauth2": [{ "key": "accessToken", "value": "", "type": "string" }] },
+				"method": "PUT",
+				"header": [],
+				"body": { "mode": "formdata", "formdata": [{ "key": "file", "type": "file", "src": "/tmp/a.png" }] },
+				"url": { "raw": "{{baseUrl}}/upload", "host": ["{{baseUrl}}"], "path": ["upload"] }
+			},
+			"response": []
+		},
+		{
+			"name": "Search",
+			"request": {
+				"method": "POST",
+				"header": [],
+				"body": { "mode": "graphql", "graphql": { "query": "query { items { id } }", "variables": "{\"n\": 1}" } },
+				"url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] }
+			},
+			"response": []
+		}
+	],
+	"auth": { "type": "apikey", "apikey": [{ "key": "key", "value": "X-Api-Key", "type": "string" }, { "key": "value", "value": "{{apiKey}}", "type": "string" }, { "key": "in", "value": "header", "type": "string" }] },
+	"event": [],
+	"variable": [
+		{ "key": "baseUrl", "value": "https://store.example.test", "type": "string" },
+		{ "key": "itemId", "value": "7", "type": "string" },
+		{ "key": "apiKey", "value": "", "type": "string" },
+		{ "key": "old", "value": "x", "type": "string", "disabled": true },
+		{ "key": "token", "value": "fixture-token-value-not-real", "type": "secret" }
+	]
+}

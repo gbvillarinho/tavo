@@ -84,8 +84,8 @@ func (l *loader) walk(dir, rel string, parent *model.ID) error {
 			continue
 		}
 		// Environments live here; a folder can't use the name.
-		if rel == "" && strings.ToLower(name) == environmentsDirectory {
-			if _, err := os.Stat(filepath.Join(abs, folderManifestName)); err == nil {
+		if rel == "" && strings.ToLower(name) == EnvironmentsDirectory {
+			if _, err := os.Stat(filepath.Join(abs, FolderManifestName)); err == nil {
 				l.issue(path, "“environments” is reserved for environment files, so this folder was not loaded. Rename the directory to load it.")
 			}
 			continue
@@ -104,16 +104,16 @@ func (l *loader) walk(dir, rel string, parent *model.ID) error {
 				l.issue(path, "Symbolic links to folders are not followed.")
 			}
 		case entry.IsDir():
-			manifest := filepath.Join(abs, folderManifestName)
+			manifest := filepath.Join(abs, FolderManifestName)
 			info, err := os.Lstat(manifest)
 			if err != nil || !info.Mode().IsRegular() && info.Mode()&fs.ModeSymlink == 0 {
 				continue
 			}
 			if info.Mode()&fs.ModeSymlink != 0 {
-				l.issue(path+"/"+folderManifestName, "folder.json is a symbolic link; the folder was not loaded.")
+				l.issue(path+"/"+FolderManifestName, "folder.json is a symbolic link; the folder was not loaded.")
 				continue
 			}
-			if id, ok := l.loadFolder(manifest, path+"/"+folderManifestName, parent); ok {
+			if id, ok := l.loadFolder(manifest, path+"/"+FolderManifestName, parent); ok {
 				if err := l.walk(abs, path, &id); err != nil {
 					return err
 				}
@@ -126,13 +126,13 @@ func (l *loader) walk(dir, rel string, parent *model.ID) error {
 }
 
 func (l *loader) loadEnvironments() {
-	dir := filepath.Join(l.root, environmentsDirectory)
+	dir := filepath.Join(l.root, EnvironmentsDirectory)
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return
 	}
 	if info.Mode()&fs.ModeSymlink != 0 {
-		l.issue(environmentsDirectory, "The environments folder is a symbolic link; it was not loaded.")
+		l.issue(EnvironmentsDirectory, "The environments folder is a symbolic link; it was not loaded.")
 		return
 	}
 	if !info.IsDir() {
@@ -145,7 +145,7 @@ func (l *loader) loadEnvironments() {
 			continue
 		}
 		abs := filepath.Join(dir, name)
-		path := environmentsDirectory + "/" + name
+		path := EnvironmentsDirectory + "/" + name
 		var restriction *Restriction
 		if entry.Type()&fs.ModeSymlink != 0 {
 			if _, inside := l.insideRoot(abs); !inside {

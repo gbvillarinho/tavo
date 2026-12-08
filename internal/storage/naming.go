@@ -14,11 +14,11 @@ import (
 const (
 	requestSuffix     = ".request.json"
 	environmentSuffix = ".env.json"
-	// environmentsDirectory holds environment files at the root; it is never loaded as a folder.
-	environmentsDirectory = "environments"
+	// EnvironmentsDirectory holds environment files at the root; it is never loaded as a folder.
+	EnvironmentsDirectory = "environments"
 	ManifestName          = "collection.json"
-	folderManifestName    = "folder.json"
-	orderStep             = 1024
+	FolderManifestName    = "folder.json"
+	OrderStep             = 1024
 )
 
 // slug folds name to lowercase ASCII. Diacritics are removed (é → e). Unlike the Swift app, other
@@ -53,28 +53,28 @@ func slug(name, fallback string) string {
 	return s
 }
 
-func requestFileName(name string, id model.ID, existing map[string]bool) string {
-	return uniqueName(name, id, requestSuffix, "request", existing)
+func RequestFileName(name string, id model.ID, existing map[string]bool) string {
+	return UniqueName(name, id, requestSuffix, "request", existing)
 }
 
-func environmentFileName(name string, id model.ID, existing map[string]bool) string {
-	return uniqueName(name, id, environmentSuffix, "environment", existing)
+func EnvironmentFileName(name string, id model.ID, existing map[string]bool) string {
+	return UniqueName(name, id, environmentSuffix, "environment", existing)
 }
 
-// folderDirectoryName names a folder's directory; "environments" is reserved at the collection root.
-func folderDirectoryName(name string, id model.ID, existing map[string]bool, atRoot bool) string {
+// FolderDirectoryName names a folder's directory; "environments" is reserved at the collection root.
+func FolderDirectoryName(name string, id model.ID, existing map[string]bool, atRoot bool) string {
 	if atRoot {
-		withReserved := map[string]bool{environmentsDirectory: true}
+		withReserved := map[string]bool{EnvironmentsDirectory: true}
 		for k := range existing {
 			withReserved[k] = true
 		}
 		existing = withReserved
 	}
-	return uniqueName(name, id, "", "folder", existing)
+	return UniqueName(name, id, "", "folder", existing)
 }
 
-// uniqueName returns a name that does not collide, case-insensitively, with existing.
-func uniqueName(name string, id model.ID, suffix, fallback string, existing map[string]bool) string {
+// UniqueName returns a name that does not collide, case-insensitively, with existing.
+func UniqueName(name string, id model.ID, suffix, fallback string, existing map[string]bool) string {
 	taken := map[string]bool{}
 	for k := range existing {
 		taken[strings.ToLower(k)] = true

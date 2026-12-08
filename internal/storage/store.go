@@ -378,11 +378,15 @@ func (s *Store) SaveManifest(manifest model.CollectionManifest, options SaveOpti
 			return "", &Error{Kind: ContainsSensitiveValues, Names: names}
 		}
 	}
+	return s.writeManifest(manifest, options.BasedOn)
+}
+
+func (s *Store) writeManifest(manifest model.CollectionManifest, basedOn Fingerprint) (Fingerprint, error) {
 	data, err := encodeForWriting(model.MarshalCollection(manifest))(ManifestName)
 	if err != nil {
 		return "", err
 	}
-	fingerprint, err := s.replaceFile(ManifestName, data, s.snapshot.ManifestRestriction, options.BasedOn)
+	fingerprint, err := s.replaceFile(ManifestName, data, s.snapshot.ManifestRestriction, basedOn)
 	if err != nil {
 		return "", err
 	}
@@ -425,12 +429,12 @@ func (s *Store) SaveEnvironment(doc model.EnvironmentDocument, options SaveOptio
 	for _, e := range s.snapshot.Environments {
 		highest = max(highest, e.Document.Order)
 	}
-	doc.Order = highest + orderStep
-	dir := filepath.Join(s.root, environmentsDirectory)
+	doc.Order = highest + OrderStep
+	dir := filepath.Join(s.root, EnvironmentsDirectory)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return EnvironmentEntry{}, &Error{Kind: WriteFailed, Path: environmentsDirectory, Reason: err.Error()}
+		return EnvironmentEntry{}, &Error{Kind: WriteFailed, Path: EnvironmentsDirectory, Reason: err.Error()}
 	}
-	rel := environmentsDirectory + "/" + environmentFileName(doc.Name, doc.ID, directoryNames(dir))
+	rel := EnvironmentsDirectory + "/" + EnvironmentFileName(doc.Name, doc.ID, directoryNames(dir))
 	data, err := encodeForWriting(model.MarshalEnvironment(doc))(rel)
 	if err != nil {
 		return EnvironmentEntry{}, err
@@ -474,7 +478,7 @@ func (s *Store) add(doc model.RequestDocument, folder *model.ID) (RequestEntry, 
 		return RequestEntry{}, err
 	}
 	doc.Order = s.nextOrder(folder)
-	name := requestFileName(doc.Name, doc.ID, directoryNames(s.abs(dirPath)))
+	name := RequestFileName(doc.Name, doc.ID, directoryNames(s.abs(dirPath)))
 	rel := join(dirPath, name)
 	data, err := encodeForWriting(model.MarshalRequest(doc))(rel)
 	if err != nil {
@@ -508,7 +512,7 @@ func (s *Store) nextOrder(parent *model.ID) int {
 	for _, n := range s.snapshot.Children(parent) {
 		highest = max(highest, n.order())
 	}
-	return highest + orderStep
+	return highest + OrderStep
 }
 
 // replaceFile replaces one file after checking it still has the expected fingerprint.

@@ -145,7 +145,7 @@ func writeFile(path string, data []byte, replacing bool) error {
 	if replacing {
 		err = os.Rename(temporary, path)
 	} else {
-		err = renameExclusive(temporary, path)
+		err = RenameExclusive(temporary, path)
 	}
 	if err != nil {
 		os.Remove(temporary)
@@ -188,7 +188,7 @@ func PublishNewDirectory(target string, files map[string][]byte, cancelled func(
 	if cancelled != nil && cancelled() {
 		return fail(ErrCancelled)
 	}
-	if err := renameExclusive(staging, target); err != nil {
+	if err := RenameExclusive(staging, target); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return fail(&Error{Kind: AlreadyExists, Path: target})
 		}

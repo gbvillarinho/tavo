@@ -28,7 +28,7 @@ func (s *Store) CreateFolder(name string, parent *model.ID) (FolderEntry, error)
 		return FolderEntry{}, err
 	}
 	steps := []journalStep{{CreateDirectory: &createDirectoryStep{Staging: stagingPath(dir), Final: dir}}}
-	if err := s.perform(steps, map[int]payload{0: {tree: map[string][]byte{folderManifestName: data}}}); err != nil {
+	if err := s.perform(steps, map[int]payload{0: {tree: map[string][]byte{FolderManifestName: data}}}); err != nil {
 		return FolderEntry{}, err
 	}
 	return s.reloadedFolder(id)
@@ -60,7 +60,7 @@ func (s *Store) DuplicateRequest(id model.ID) (RequestEntry, error) {
 	if err != nil {
 		return RequestEntry{}, err
 	}
-	rel := join(dir, requestFileName(duplicate.Name, duplicate.ID, directoryNames(s.abs(dir))))
+	rel := join(dir, RequestFileName(duplicate.Name, duplicate.ID, directoryNames(s.abs(dir))))
 	data, err := encodeForWriting(model.MarshalRequest(duplicate))(rel)
 	if err != nil {
 		return RequestEntry{}, err
@@ -151,7 +151,7 @@ func (s *Store) DuplicateFolder(id model.ID) (FolderEntry, error) {
 	if err != nil {
 		return FolderEntry{}, err
 	}
-	tree[folderManifestName] = data
+	tree[FolderManifestName] = data
 
 	dir := s.newDirectoryPath(top.Name, top.ID, parentDirectory(source))
 	payloads[len(steps)] = payload{tree: tree}
@@ -215,9 +215,9 @@ func (s *Store) Move(id model.ID, parent *model.ID, index int) error {
 		var from, checked, name string
 		if request != nil {
 			from = request.RelativePath
-			name = requestFileName(request.Document.Name, request.ID(), directoryNames(s.abs(target)))
+			name = RequestFileName(request.Document.Name, request.ID(), directoryNames(s.abs(target)))
 		} else {
-			from, checked = folder.DirectoryPath(), folderManifestName
+			from, checked = folder.DirectoryPath(), FolderManifestName
 			name = path.Base(s.newDirectoryPath(folder.Manifest.Name, folder.ID(), target))
 		}
 		to := join(target, name)
@@ -340,26 +340,26 @@ func placement(index int, orders []int) (int, map[int]int) {
 	hasPrevious, hasNext := index > 0, index < len(orders)
 	switch {
 	case !hasPrevious && !hasNext:
-		return orderStep, nil
+		return OrderStep, nil
 	case hasPrevious && !hasNext:
-		return orders[index-1] + orderStep, nil
+		return orders[index-1] + OrderStep, nil
 	case !hasPrevious && hasNext:
-		return orders[index] - orderStep, nil
+		return orders[index] - OrderStep, nil
 	case orders[index]-orders[index-1] >= 2:
 		previous := orders[index-1]
 		return previous + (orders[index]-previous)/2, nil
 	}
 	renumbered := map[int]int{}
 	for position, order := range orders {
-		updated := (position + 2) * orderStep
+		updated := (position + 2) * OrderStep
 		if position < index {
-			updated = (position + 1) * orderStep
+			updated = (position + 1) * OrderStep
 		}
 		if updated != order {
 			renumbered[position] = updated
 		}
 	}
-	return (index + 1) * orderStep, renumbered
+	return (index + 1) * OrderStep, renumbered
 }
 
 func (s *Store) place(index int, siblings []Node, steps *[]journalStep, payloads map[int]payload) (int, error) {
@@ -428,7 +428,7 @@ func (s *Store) currentBytes(rel string, expected Fingerprint) ([]byte, error) {
 }
 
 func (s *Store) newDirectoryPath(name string, id model.ID, parent string) string {
-	return join(parent, folderDirectoryName(name, id, directoryNames(s.abs(parent)), parent == ""))
+	return join(parent, FolderDirectoryName(name, id, directoryNames(s.abs(parent)), parent == ""))
 }
 
 func (s *Store) reloadedFolder(id model.ID) (FolderEntry, error) {

@@ -261,7 +261,7 @@ func (s *Store) apply(step journalStep, p payload) error {
 }
 
 func (s *Store) rename(from, to string) error {
-	if err := renameExclusive(s.abs(from), s.abs(to)); err != nil {
+	if err := RenameExclusive(s.abs(from), s.abs(to)); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return &Error{Kind: AlreadyExists, Path: to}
 		}

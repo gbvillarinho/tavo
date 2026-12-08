@@ -6,9 +6,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// renameExclusive renames from to to, failing with an error satisfying errors.Is(err, fs.ErrExist)
+// RenameExclusive renames from to to, failing with an error satisfying errors.Is(err, fs.ErrExist)
 // instead of replacing anything already at to.
-func renameExclusive(from, to string) error {
+func RenameExclusive(from, to string) error {
 	if err := unix.RenamexNp(from, to, unix.RENAME_EXCL); err != nil {
 		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
 	}

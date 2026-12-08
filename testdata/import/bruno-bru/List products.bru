@@ -1,0 +1,29 @@
+meta {
+  name: List products
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/products?page=1&tag=a&tag=b
+  body: none
+  auth: inherit
+}
+
+params:query {
+  page: 1
+  tag: a
+  tag: b
+  ~debug: true
+}
+
+headers {
+  Accept: application/json
+  X-Dup: one
+  X-Dup: two
+  ~X-Disabled: off
+}
+
+docs {
+  Lists every product.
+}

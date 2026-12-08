@@ -1,0 +1,22 @@
+{
+  "info": {
+    "_postman_id": "0f8a4c9e-1111-4a4a-8b8b-222222222222",
+    "name": "Legacy v2.0",
+    "schema": "https://schema.getpostman.com/json/collection/v2.0.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Who am I",
+      "request": {
+        "auth": { "type": "basic", "basic": { "username": "fixture-user", "password": "fixture-pass", "showPassword": false } },
+        "url": "https://legacy.example.test/me?verbose=1",
+        "method": "GET",
+        "header": "Accept: application/json\nX-Trace: on"
+      }
+    },
+    {
+      "name": "Short form",
+      "request": "https://legacy.example.test/ping"
+    }
+  ]
+}

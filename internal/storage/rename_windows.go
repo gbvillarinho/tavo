@@ -6,10 +6,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// renameExclusive renames from to to, failing with an error satisfying errors.Is(err, fs.ErrExist)
+// RenameExclusive renames from to to, failing with an error satisfying errors.Is(err, fs.ErrExist)
 // instead of replacing anything already at to. Without MOVEFILE_REPLACE_EXISTING, MoveFileEx refuses
 // an existing destination.
-func renameExclusive(from, to string) error {
+func RenameExclusive(from, to string) error {
 	f, err := windows.UTF16PtrFromString(from)
 	if err != nil {
 		return err
