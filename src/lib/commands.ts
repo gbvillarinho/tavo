@@ -64,7 +64,7 @@ export function open(item: Item, preview: boolean) {
 
 export function handleMenuCommand(command: string) {
   // A dialog in the page takes the window's commands, as a sheet does.
-  if (useUI.getState().dialog) return;
+  if (useUI.getState().dialogs.length || view()?.editor?.saveSheet) return;
   const target = folderTarget();
   switch (command) {
     case "newRequest":

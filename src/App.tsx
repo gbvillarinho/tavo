@@ -9,6 +9,7 @@ import { useUI } from "./lib/ui";
 import { TextPrompt } from "./components/Dialog";
 import { Logo } from "./components/Icon";
 import { SaveRequestDialog } from "./components/SaveRequestDialog";
+import { VariablesDialog } from "./components/VariablesDialog";
 import { RequestEditor } from "./components/RequestEditor";
 import { ResponsePane } from "./components/ResponsePane";
 import { Sidebar } from "./components/Sidebar";
@@ -18,7 +19,7 @@ import { TabBar } from "./components/TabBar";
 export function App() {
   const view = useStore((s) => s.view);
   const editor = view?.editor;
-  const dialog = useUI((s) => s.dialog);
+  const dialogs = useUI((s) => s.dialogs);
   const announcement = useUI((s) => s.announcement);
 
   useEffect(() => {
@@ -53,7 +54,10 @@ export function App() {
           <Start canReopen={view.window.canReopen} />
         ) : null}
       </main>
-      {dialog?.kind === "text" && <TextPrompt request={dialog.request} />}
+      {dialogs.map((dialog, index) =>
+        dialog.kind === "text" ? <TextPrompt key={index} request={dialog.request} />
+        : dialog.kind === "variables" ? <VariablesDialog key={index} collection={dialog.collection} />
+        : null)}
       {editor?.saveSheet && <SaveRequestDialog key={`${editor.item.request}`} editor={editor} />}
       <div className="visually-hidden" role="status" aria-live="polite">{announcement}</div>
     </div>

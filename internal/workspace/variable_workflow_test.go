@@ -340,3 +340,17 @@ func TestConfirmBeforeSendingAsksFirst(t *testing.T) {
 		t.Fatalf("requests %d", len(server.Requests()))
 	}
 }
+
+func TestSavingTwoVariablesWithOneIDWritesNothing(t *testing.T) {
+	s := newSandbox(t)
+	w := s.model()
+	c := s.collection(w, "API")
+	manifest := filepath.Join(c.Path, "collection.json")
+	user := literal("user", "ada")
+	if w.SaveBindings(collectionScope, c.ID, []model.VariableBinding{user, user}, PlainTextAnyway) {
+		t.Fatal("saved two variables with one id")
+	}
+	if strings.Contains(read(t, manifest), "ada") {
+		t.Fatal("wrote the duplicates")
+	}
+}

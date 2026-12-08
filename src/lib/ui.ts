@@ -27,7 +27,8 @@ export type Dialog =
   | { kind: "createVariable"; value: string; replace: (name: string) => void };
 
 interface UI {
-  dialog: Dialog | null;
+  /** Open dialogs, the topmost last: a prompt can open over the variables dialog. */
+  dialogs: Dialog[];
   /** Bumped to move focus to the URL field (a new request starts there). */
   focusURL: number;
   /** Bumped to move focus to the sidebar's selected row. */
@@ -36,10 +37,11 @@ interface UI {
   announcement: string;
 }
 
-export const useUI = create<UI>(() => ({ dialog: null, focusURL: 0, focusSidebar: 0, announcement: "" }));
+export const useUI = create<UI>(() => ({ dialogs: [], focusURL: 0, focusSidebar: 0, announcement: "" }));
 
-export const openDialog = (dialog: Dialog) => useUI.setState({ dialog });
-export const closeDialog = () => useUI.setState({ dialog: null });
+export const openDialog = (dialog: Dialog) => useUI.setState((s) => ({ dialogs: [...s.dialogs, dialog] }));
+/** Closes the topmost dialog. */
+export const closeDialog = () => useUI.setState((s) => ({ dialogs: s.dialogs.slice(0, -1) }));
 export const focusURL = () => useUI.setState((s) => ({ focusURL: s.focusURL + 1 }));
 export const announce = (announcement: string) => {
   // Cleared first, so the same message is read again.

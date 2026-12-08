@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -36,6 +37,15 @@ func (w *Workspace) SaveBindings(scope Scope, collection model.ID, bindings []mo
 }
 
 func (w *Workspace) saveBindings(new []model.VariableBinding, scope Scope, c *Collection, credentials string) bool {
+	// Two bindings with one id would share a secret and can't be told apart: refuse rather than write them.
+	seen := map[model.ID]bool{}
+	for _, b := range new {
+		if seen[b.ID] {
+			w.notice("The variables could not be saved.", fmt.Sprintf("Two variables have the same id (%s), so nothing was written.", b.ID))
+			return false
+		}
+		seen[b.ID] = true
+	}
 	old := w.bindings(scope, c)
 	if names := model.SensitiveNames(new, old); len(names) > 0 {
 		switch credentials {

@@ -64,29 +64,34 @@ export function act<T>(work: () => Promise<T>): Promise<T | undefined> {
   });
 }
 
-let fetching = false;
+let fetching: Promise<void> | null = null;
 let again = false;
 
-export async function refresh(): Promise<void> {
-  if (!isMyGo() || !windowID) return;
+/** Reads the view; while a read is running, asks for one more and waits for it. */
+export function refresh(): Promise<void> {
+  if (!isMyGo() || !windowID) return Promise.resolve();
   if (fetching) {
     again = true;
-    return;
+    return fetching;
   }
-  fetching = true;
-  try {
-    do {
-      again = false;
-      const settled = finished === started;
-      const before = started;
-      const view = await Session.view(windowID);
-      // Only a view read after every edit was answered replaces what is being typed.
-      const current = settled && started === before;
-      useStore.setState((s) => ({ view, local: current ? null : s.local }));
-    } while (again);
-  } finally {
-    fetching = false;
-  }
+  fetching = (async () => {
+    try {
+      do {
+        again = false;
+        const settled = finished === started;
+        const before = started;
+        const view = await Session.view(windowID);
+        // Only a view read after every edit was answered replaces what is being typed.
+        const current = settled && started === before;
+        useStore.setState((s) => ({ view, local: current ? null : s.local }));
+      } while (again);
+    } catch (error) {
+      console.error("Reading the window's view failed:", message(error));
+    } finally {
+      fetching = null;
+    }
+  })();
+  return fetching;
 }
 
 /** Reads the view now and whenever Go says it changed; returns how to stop. */
