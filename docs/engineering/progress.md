@@ -294,3 +294,5 @@ Decisions, each closest to the Swift behavior (to be listed in ADR 0010):
 - Tavo adds `Accept: */*` (as URLSession did) and `Accept-Encoding: gzip, deflate`; it decodes gzip and deflate itself (no Brotli), and reports wire and decoded sizes. No `Accept-Language`.
 
 Checks: `gofmt -l .` empty; `go vet ./...` (darwin, linux, windows) and `go test -race -count=1 ./...` passed. Mutation: keeping credentials across origins fails `TestCrossOriginRedirectDropsCredentials`. Not verified: a real system proxy or PAC file.
+
+**cURL and HTTPie snippets** (`internal/transport/snippet.go`, 7 `@Test` of `RequestSnippetTests.swift`; the cURL commands run through `/bin/sh` against a TCP server). Following the transport, repeated headers are written as one `-H` per line (Cookie joined), and a GET body is allowed (`-X GET`); HEAD with a body is still refused, since curl can't send it. Checks: `gofmt -l .`, `go vet ./...` (darwin, linux, windows), `go test -race -count=1 ./...` passed. Not verified: the HTTPie commands with HTTPie (not installed).
