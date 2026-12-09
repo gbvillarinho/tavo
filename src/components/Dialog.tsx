@@ -22,6 +22,8 @@ export function Dialog({ title, onClose, children, className, footer, onSubmit }
     const dialog = ref.current!;
     const previous = document.activeElement as HTMLElement | null;
     dialog.showModal();
+    // showModal focuses the first control; a dialog can name another (React's autoFocus runs too early).
+    dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => {
       if (dialog.open) dialog.close();
       previous?.focus();

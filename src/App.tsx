@@ -17,6 +17,8 @@ import { Split } from "./components/Split";
 import { CreateVariableDialog } from "./components/CreateVariableDialog";
 import { ImportVariablesDialog } from "./components/ImportVariablesDialog";
 import { MoveToDialog, NewCollectionDialog } from "./components/CollectionDialogs";
+import { ExportDialog, ImportDialog } from "./components/InterchangeDialogs";
+import { SnippetDialog } from "./components/SnippetDialog";
 import { EnvironmentMenu } from "./components/EnvironmentMenu";
 import { ReferencePopover, type OpenReference } from "./components/ReferencePopover";
 import { TabBar } from "./components/TabBar";
@@ -73,6 +75,9 @@ export function App() {
         : dialog.kind === "importVariables" ? <ImportVariablesDialog key={index} collection={dialog.collection} environment={dialog.environment} />
         : dialog.kind === "newCollection" ? <NewCollectionDialog key={index} />
         : dialog.kind === "moveTo" ? <MoveToDialog key={index} collection={dialog.collection} id={dialog.id} />
+        : dialog.kind === "import" ? <ImportDialog key={index} source={dialog.source} collection={dialog.collection} />
+        : dialog.kind === "export" ? <ExportDialog key={index} collection={dialog.collection} scope={dialog.scope} format={dialog.format} />
+        : dialog.kind === "snippet" ? editor && <SnippetDialog key={index} item={editor.item} />
         : dialog.kind === "createVariable" ? <CreateVariableDialog key={index} value={dialog.value} replace={dialog.replace} />
         : null)}
       {editor?.saveSheet && <SaveRequestDialog key={`${editor.item.request}`} editor={editor} />}

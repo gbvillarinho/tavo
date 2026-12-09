@@ -166,7 +166,7 @@ kbd {
 }
 
 .button.primary:disabled {
-  background: color-mix(in oklch, var(--accent) 35%, var(--chrome));
+  background: color-mix(in oklab, var(--accent) 35%, var(--chrome));
   color: color-mix(in oklch, var(--on-accent) 75%, transparent);
 }
 
@@ -2061,4 +2061,107 @@ kbd {
   overflow-wrap: anywhere;
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* Import, Export and Copy as Command. */
+.dialog.interchange-dialog {
+  width: min(600px, calc(100vw - 48px));
+  /* Anchored near the top: the preview grows and shrinks as options change, and a centered dialog would jump. */
+  margin-top: 8vh;
+  max-height: 84vh;
+}
+
+.dialog.snippet-dialog {
+  width: min(640px, calc(100vw - 48px));
+}
+
+.interchange-summary {
+  min-height: 1lh;
+}
+
+/* Import shows the format above the summary: two lines, kept while reading. */
+.interchange-summary.titled {
+  min-height: 2lh;
+}
+
+.interchange-format {
+  font-weight: 500;
+}
+
+.findings {
+  display: grid;
+  gap: 12px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.interchange-dialog .dialog-body,
+.snippet-dialog .dialog-body {
+  display: grid;
+  gap: 14px;
+}
+
+.finding-heading {
+  margin-bottom: 4px;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.findings ul,
+.conflicts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding {
+  display: grid;
+  padding-block: 3px;
+  font-size: var(--text-small);
+}
+
+.finding-label {
+  font-weight: 500;
+}
+
+.finding-message {
+  color: var(--text-secondary);
+}
+
+.finding.blocking .finding-message {
+  color: var(--danger);
+}
+
+.conflicts {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+fieldset.field {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+fieldset.field legend {
+  padding: 0;
+}
+
+.snippet {
+  min-height: 96px;
+  max-height: 360px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--chrome);
+  font-family: var(--font-code);
+  font-size: var(--text-small);
+  white-space: pre;
+}
+
+.snippet-format {
+  width: auto;
 }
