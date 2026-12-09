@@ -252,6 +252,12 @@ func (v *Variables) CreateEnvironment(collection model.ID, name string) *model.I
 	}
 	return nil
 }
+func (v *Variables) CreateEnvironmentFrom(collection, source model.ID, name string) *model.ID {
+	if id, ok := v.a.ws.CreateEnvironmentFrom(collection, source, name); ok {
+		return &id
+	}
+	return nil
+}
 func (v *Variables) DuplicateEnvironment(collection, environment model.ID, copySecretValues bool) {
 	v.a.ws.DuplicateEnvironment(collection, environment, copySecretValues)
 }

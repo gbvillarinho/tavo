@@ -18,6 +18,7 @@ export interface TextPromptRequest {
 export type Dialog =
   | { kind: "text"; request: TextPromptRequest }
   | { kind: "variables"; collection?: string }
+  | { kind: "newEnvironment"; collection: string; onCreated: (id: string) => void }
   | { kind: "importVariables"; collection: string; environment?: string }
   | { kind: "snippet" }
   | { kind: "saveRequest" }
@@ -36,9 +37,21 @@ interface UI {
   focusSidebar: number;
   /** A message for screen readers, read politely. */
   announcement: string;
+  /** Whether the sidebar shows; read before the first paint, so a hidden one never flashes in. */
+  sidebar: boolean;
 }
 
-export const useUI = create<UI>(() => ({ dialogs: [], focusURL: 0, focusSidebar: 0, announcement: "" }));
+const sidebarKey = "tavo.sidebar";
+
+export const useUI = create<UI>(() => ({
+  dialogs: [], focusURL: 0, focusSidebar: 0, announcement: "", sidebar: localStorage.getItem(sidebarKey) !== "hidden",
+}));
+
+export const toggleSidebar = () => {
+  const sidebar = !useUI.getState().sidebar;
+  localStorage.setItem(sidebarKey, sidebar ? "shown" : "hidden");
+  useUI.setState({ sidebar });
+};
 
 export const openDialog = (dialog: Dialog) => useUI.setState((s) => ({ dialogs: [...s.dialogs, dialog] }));
 /** Closes the topmost dialog. */

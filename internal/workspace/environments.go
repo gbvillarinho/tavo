@@ -30,6 +30,35 @@ func (w *Workspace) CreateEnvironment(collection model.ID, name string, bindings
 	return id, true
 }
 
+// CreateEnvironmentFrom copies shared variables without copying local overrides or secret values.
+func (w *Workspace) CreateEnvironmentFrom(collection, source model.ID, name string) (model.ID, bool) {
+	defer w.changed()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	c, entry, ok := w.environment(collection, source)
+	if !ok {
+		w.notice("The environment could not be created.", "The source environment is no longer available.")
+		return model.ID{}, false
+	}
+	bindings := slices.Clone(entry.Document.Variables)
+	for i := range bindings {
+		bindings[i].ID = model.NewID()
+		if bindings[i].Secret {
+			bindings[i].Value = ""
+		}
+	}
+	document := model.EnvironmentDocument{ID: model.NewID(), Name: name, Variables: bindings, ConfirmBeforeSending: entry.Document.ConfirmBeforeSending}
+	created, err := c.store.SaveEnvironment(document, storage.SaveOptions{AllowSensitiveValues: true})
+	if err != nil {
+		w.notice("The environment could not be created.", err.Error())
+		return model.ID{}, false
+	}
+	w.refreshSnapshot(c)
+	id := created.Document.ID
+	w.selectEnvironment(c, &id)
+	return id, true
+}
+
 // environment finds a collection's environment, for the operations on one.
 func (w *Workspace) environment(collection, environment model.ID) (*Collection, storage.EnvironmentEntry, bool) {
 	c := w.collection(collection)

@@ -227,6 +227,36 @@ func TestALocalValueIsSentButNeverWrittenToTheCollection(t *testing.T) {
 	}
 }
 
+func TestCreatingEnvironmentFromAnotherDoesNotCopySecrets(t *testing.T) {
+	s := newSandbox(t)
+	w := s.model()
+	c := s.collection(w, "API")
+	host, token := literal("host", "example.test"), secret("token")
+	host.Description = "API host"
+	source := createEnvironment(t, w, c, "Production", host, token)
+	w.SetSecretValue(environmentScope(source), c.ID, token.ID, "private-value")
+	w.UpdateEnvironment(c.ID, source, "Production", true)
+	id, ok := w.CreateEnvironmentFrom(c.ID, source, "Staging")
+	if !ok {
+		t.Fatal("creation failed")
+	}
+	entry, ok := c.Snapshot.Environment(id)
+	if !ok || entry.Document.Name != "Staging" || !entry.Document.ConfirmBeforeSending || len(entry.Document.Variables) != 2 {
+		t.Fatalf("unexpected environment: %+v", entry.Document)
+	}
+	copyHost, copyToken := entry.Document.Variables[0], entry.Document.Variables[1]
+	if copyHost.ID == host.ID || copyHost.Value != host.Value || copyHost.Description != host.Description || copyToken.ID == token.ID || !copyToken.Secret || copyToken.Value != "" || !w.secretState(account(copyToken.ID, false, c)).missing {
+		t.Fatalf("unexpected copied bindings: %+v %+v", copyHost, copyToken)
+	}
+	if c.ActiveEnvironment == nil || *c.ActiveEnvironment != id {
+		t.Fatal("new environment not selected")
+	}
+	count := len(c.Snapshot.Environments)
+	if _, ok := w.CreateEnvironmentFrom(c.ID, model.NewID(), "Missing"); ok || len(c.Snapshot.Environments) != count {
+		t.Fatal("missing source created an environment")
+	}
+}
+
 func TestDuplicatingAnEnvironmentCopiesSecretValuesOnlyWhenAsked(t *testing.T) {
 	s := newSandbox(t)
 	w := s.model()

@@ -1,7 +1,7 @@
 import { Interchange, Library, Requests, Session, System, type Item } from "../mygo";
 import { collectionOf, parentOf } from "./tree";
 import { act, useStore, windowID, zeroID } from "./store";
-import { askText, focusURL, openDialog, useUI } from "./ui";
+import { askText, focusURL, openDialog, toggleSidebar, useUI } from "./ui";
 
 // What the menus (and so every shortcut) and the window's buttons do. Each runs on menuCommand only;
 // nothing here listens to keydown, which would run a shortcut twice.
@@ -88,6 +88,8 @@ export function handleMenuCommand(command: string) {
       return importFromClipboard();
     case "variables":
       return openDialog({ kind: "variables" });
+    case "toggleSidebar":
+      return toggleSidebar();
     case "nextTab":
       return act(() => Session.selectAdjacent(windowID, 1));
     case "previousTab":

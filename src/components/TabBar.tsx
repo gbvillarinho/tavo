@@ -13,7 +13,7 @@ const noTabs: TabView[] = [];
  * the sidebar replaces until it is edited or double-clicked. The edited dot and the close button share
  * one slot: the dot marks unsaved changes and turns into the close button on hover or focus.
  */
-export function TabBar({ children }: { children?: React.ReactNode }) {
+export function TabBar() {
   const tabs = useStore((s) => s.view?.window.tabs) ?? noTabs;
   const selection = useStore((s) => s.view?.window.selection);
   const list = useRef<HTMLDivElement>(null);
@@ -46,7 +46,6 @@ export function TabBar({ children }: { children?: React.ReactNode }) {
           <Icon name="plus" />
         </button>
       </div>
-      {children}
     </div>
   );
 }

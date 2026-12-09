@@ -602,6 +602,7 @@ export const Variables = {
   chooseFile: bind<[], string>("Variables.ChooseFile", () => []),
   create: bind<[Scope, string, string, string, boolean], boolean>("Variables.Create", (scope: Scope, collection: string, name: string, value: string, secret: boolean) => [scope, collection, name, value, secret]),
   createEnvironment: bind<[string, string], string | null>("Variables.CreateEnvironment", (collection: string, name: string) => [collection, name]),
+  createEnvironmentFrom: bind<[string, string, string], string | null>("Variables.CreateEnvironmentFrom", (collection: string, source: string, name: string) => [collection, source, name]),
   delete: bind<[Scope, string, string], void>("Variables.Delete", (scope: Scope, collection: string, binding: string) => [scope, collection, binding]),
   deleteEnvironment: bind<[string, string], void>("Variables.DeleteEnvironment", (collection: string, environment: string) => [collection, environment]),
   duplicateEnvironment: bind<[string, string, boolean], void>("Variables.DuplicateEnvironment", (collection: string, environment: string, copySecretValues: boolean) => [collection, environment, copySecretValues]),

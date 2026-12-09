@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { events } from "./mygo";
 import { handleMenuCommand, newRequest, openCollection } from "./lib/commands";
 import type { TemplateContext } from "./lib/editor/template";
-import { shortcut } from "./lib/platform";
+import { isMac, shortcut } from "./lib/platform";
 import { askPending } from "./lib/prompts";
 import { sameItem, start, useStore } from "./lib/store";
-import { useUI } from "./lib/ui";
+import { toggleSidebar, useUI } from "./lib/ui";
 import { TextPrompt } from "./components/Dialog";
-import { Logo } from "./components/Icon";
+import { Icon, Logo } from "./components/Icon";
 import { SaveRequestDialog } from "./components/SaveRequestDialog";
-import { VariablesDialog } from "./components/VariablesDialog";
+import { NewEnvironmentDialog, VariablesDialog } from "./components/VariablesDialog";
 import { RequestEditor } from "./components/RequestEditor";
 import { ResponsePane } from "./components/ResponsePane";
 import { Sidebar } from "./components/Sidebar";
@@ -28,6 +28,7 @@ export function App() {
   const editor = view?.editor;
   const dialogs = useUI((s) => s.dialogs);
   const announcement = useUI((s) => s.announcement);
+  const sidebar = useUI((s) => s.sidebar);
 
   useEffect(() => {
     const stopView = start();
@@ -56,10 +57,17 @@ export function App() {
   const closeReference = useCallback(() => setReference(null), []);
 
   return (
-    <div className="app">
-      <Sidebar />
+    <div className={`app${sidebar ? "" : " sidebar-hidden"}`}>
+      <Sidebar hidden={!sidebar} />
+      <header className="titlebar">
+        <button type="button" className="icon-button" aria-label={sidebar ? "Hide Sidebar" : "Show Sidebar"} aria-pressed={sidebar}
+          title={`${sidebar ? "Hide" : "Show"} Sidebar (${shortcut(isMac ? "Ctrl+Mod+S" : "Ctrl+B")})`} onClick={toggleSidebar}>
+          <Icon name="sidebar" />
+        </button>
+        <EnvironmentMenu editor={editor ?? null} />
+      </header>
       <main className="main">
-        <TabBar><EnvironmentMenu editor={editor ?? null} /></TabBar>
+        <TabBar />
         {editor ? (
           <Split key={`${editor.item.collection ?? ""}/${editor.item.request}`}
             top={<RequestEditor editor={editor} context={context} />}
@@ -72,6 +80,7 @@ export function App() {
       {dialogs.map((dialog, index) =>
         dialog.kind === "text" ? <TextPrompt key={index} request={dialog.request} />
         : dialog.kind === "variables" ? <VariablesDialog key={index} collection={dialog.collection} />
+        : dialog.kind === "newEnvironment" ? <NewEnvironmentDialog key={index} collection={dialog.collection} onCreated={dialog.onCreated} />
         : dialog.kind === "importVariables" ? <ImportVariablesDialog key={index} collection={dialog.collection} environment={dialog.environment} />
         : dialog.kind === "newCollection" ? <NewCollectionDialog key={index} />
         : dialog.kind === "moveTo" ? <MoveToDialog key={index} collection={dialog.collection} id={dialog.id} />

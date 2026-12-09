@@ -16,6 +16,8 @@
   /* One horizontal margin for tabs, URL bar, section tabs, rows, code surfaces and the response. */
   --margin: 16px;
   --bar: 36px;
+  /* The window's own title bar, drawn by the page under the window controls (WindowOptions in app.go). */
+  --titlebar: 40px;
   --control: 28px;
   --radius: 6px;
   --radius-dialog: 12px;

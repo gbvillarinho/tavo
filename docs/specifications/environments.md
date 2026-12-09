@@ -6,6 +6,8 @@ Manager: list environments, editable ordered table (name, value, secret, local o
 
 Acceptance: switch in one action from open selector; edit without losing editor selection; duplicate with unique IDs; imported duplicate keys require explicit choice; missing secret on new Mac is clear; changing selection during execution cannot affect that execution.
 
+The Go desktop manager also allows creating an environment based on another in the same collection. It copies shared variable definitions and the confirmation setting with fresh IDs; secret values and local overrides are not copied. The new environment is selected for sending.
+
 ## Implemented (Milestone 2, [ADR 0004](../engineering/adr/0004-variables-secrets-and-local-state.md))
 
 - **Active environment:** the selection is per collection and shared by every window. This is an owner-approved deviation from per window: two windows can't send the same request to different targets by accident. The toolbar always shows the selected environment, and the menu switches it in one click, including No Environment. Each send captures the environment, and the response line and timeline name it. If the selected environment is deleted outside Tavo, that is shown, and sending is blocked until another one is chosen.

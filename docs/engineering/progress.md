@@ -399,3 +399,7 @@ Checked: gofmt, `go vet` (host, linux, windows), `go test -race -count=1 ./...`.
 ## Code review follow-up (2026-12-08)
 
 Split `internal/workspace/variables.go` (1,082 lines) along its existing sections, without changing code: `variables.go` (context, references, usage, environment selection), `bindings.go` (saving bindings, secrets, overrides, variable import) and `environments.go`. `MIGRATION-PLAN.md` now lists every package that imports MyGo and records that the CLI links all of MyGo through `internal/secrets`. Checks: `gofmt -l .` empty; `go vet ./...` for darwin, linux and windows passed; `go test -race -count=1 ./...` → 283 passed, 3 opt-in skipped.
+
+## Environment creation from an existing environment (Go migration)
+
+The Variables manager can create an environment from another environment in the same collection, copying shared definitions with new IDs while leaving secrets and local overrides unset. The source's confirmation setting is retained. VAR-04; see the environments specification. Verification: `go test ./internal/workspace ./internal/desktop`, `bun run typecheck`, and `bun run build:web` passed. The web build reported a chunk-size warning; the desktop interaction was not manually exercised.

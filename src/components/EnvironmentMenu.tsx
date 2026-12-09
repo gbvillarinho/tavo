@@ -5,7 +5,7 @@ import { openDialog } from "../lib/ui";
 import { Icon } from "./Icon";
 
 /**
- * The tab bar's trailing actions: the environment of the selected request's collection, chosen in a native
+ * The title bar's trailing actions: the environment of the selected request's collection, chosen in a native
  * menu (in every window, as in the Swift toolbar), and Environments and Variables. A scratch request also
  * chooses there whose variables it uses.
  */
@@ -38,7 +38,7 @@ export function EnvironmentMenu({ editor }: { editor: EditorView | null }) {
   }
 
   return (
-    <div className="tab-actions">
+    <div className="titlebar-actions">
       <button type="button" className="environment-button" disabled={!editor} aria-label={`Environment: ${label}`}
         title="Environment for this collection, in every window" onClick={() => void open()}>
         <Icon name="layers" />

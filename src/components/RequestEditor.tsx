@@ -6,7 +6,7 @@ import { mixesLineBreaks } from "../lib/editor/body";
 import type { TemplateContext } from "../lib/editor/template";
 import { methodColor, methods } from "../lib/methods";
 import { shortcut } from "../lib/platform";
-import { act, editRequest, editURL, useEditorRequest, windowID } from "../lib/store";
+import { act, editRequest, editURL, itemKey, useEditorRequest, windowID } from "../lib/store";
 import { askText, openDialog, useUI } from "../lib/ui";
 import { Banner } from "./Banner";
 import { CodeField } from "./CodeField";
@@ -47,7 +47,7 @@ export function RequestEditor({ editor, context }: { editor: RequestView; contex
         {section === "headers" && (
           <KeyValueTable kind="Header" rows={request.headers} context={context} onChange={(headers) => change((r) => ({ ...r, headers }))} />
         )}
-        {section === "body" && <BodyEditor request={request} context={context} onChange={(body) => change((r) => ({ ...r, body }))} />}
+        {section === "body" && <BodyEditor id={itemKey(item)} request={request} context={context} onChange={(body) => change((r) => ({ ...r, body }))} />}
       </div>
     </div>
   );
@@ -196,7 +196,13 @@ const contentTypes = [
   ["HTML", "text/html"],
 ] as const;
 
-function BodyEditor({ request, context, onChange }: { request: HTTPRequest; context: TemplateContext; onChange: (body: Body) => void }) {
+/**
+ * Text bodies set aside by switching to None, per request, so switching back to Text restores them.
+ * Only in memory: the file format stores None without text, and a None that is saved and reopened has no body.
+ */
+const setAside = new Map<string, Body>();
+
+function BodyEditor({ id, request, context, onChange }: { id: string; request: HTTPRequest; context: TemplateContext; onChange: (body: Body) => void }) {
   const body = request.body;
   const isText = body.type === "text";
   const contentType = body.contentType ?? "";
@@ -205,6 +211,18 @@ function BodyEditor({ request, context, onChange }: { request: HTTPRequest; cont
   const known = contentTypes.some(([, value]) => value === contentType);
   const json = contentType.toLowerCase().includes("json");
   const mixed = useMemo(() => mixesLineBreaks(text), [text]);
+  const kept = !isText ? setAside.get(id) : undefined;
+
+  function choose(type: Body["type"]) {
+    if (type === body.type) return;
+    if (type === "none") {
+      if (text !== "" || contentType !== "application/json") setAside.set(id, body);
+      onChange({ type: "none" });
+    } else {
+      setAside.delete(id);
+      onChange(kept ?? { type: "text", text: "", contentType: "application/json" });
+    }
+  }
 
   return (
     <div className="body-editor">
@@ -213,7 +231,7 @@ function BodyEditor({ request, context, onChange }: { request: HTTPRequest; cont
           {(["none", "text"] as const).map((type) => (
             <label key={type} className={body.type === type ? "on" : ""}>
               <input type="radio" name="body-type" value={type} checked={body.type === type}
-                onChange={() => onChange(type === "text" ? { type: "text", text: "", contentType: "application/json" } : { type: "none" })} />
+                onChange={() => choose(type)} />
               {type === "none" ? "None" : "Text"}
             </label>
           ))}
@@ -246,7 +264,7 @@ function BodyEditor({ request, context, onChange }: { request: HTTPRequest; cont
       ) : (
         <div className="empty-inline">
           <p>This request has no body.</p>
-          <button type="button" className="link-button" onClick={() => onChange({ type: "text", text: "", contentType: "application/json" })}>Add a JSON body</button>
+          <button type="button" className="link-button" onClick={() => choose("text")}>{kept ? "Restore the previous body" : "Add a JSON body"}</button>
         </div>
       )}
     </div>

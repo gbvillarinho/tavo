@@ -45,7 +45,8 @@ function useExpansion() {
   };
 }
 
-export function Sidebar() {
+/** Kept mounted while hidden, so its expanded folders come back with it. */
+export function Sidebar({ hidden }: { hidden?: boolean }) {
   const view = useStore((s) => s.view);
   const selection = view?.window.selection;
   const expansion = useExpansion();
@@ -345,7 +346,7 @@ export function Sidebar() {
   if (!view) return <aside className="sidebar" aria-label="Collections" />;
 
   return (
-    <aside className="sidebar" aria-label="Collections">
+    <aside className="sidebar" aria-label="Collections" hidden={hidden}>
       <header className="sidebar-header">
         <h2>Collections</h2>
         <button type="button" className="icon-button" aria-label="Create or open" title="Create a request or collection, or open a collection" onClick={() => void createMenu()}>

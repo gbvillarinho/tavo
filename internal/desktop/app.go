@@ -118,7 +118,10 @@ func (a *app) openWindow(id model.ID) {
 	stateKey := fmt.Sprintf("window%d", len(a.windows))
 	a.mu.Unlock()
 	options := mygo.WindowOptions{Title: "Tavo", URL: "/?window=" + id.String(), Width: 1200, Height: 800,
-		MinWidth: 760, MinHeight: 520, StateKey: stateKey, BackgroundColor: "light-dark(#ffffff, #1e1e1e)"}
+		MinWidth: 760, MinHeight: 520, StateKey: stateKey, BackgroundColor: "light-dark(#ffffff, #1e1e1e)",
+		// The page draws the title bar (.titlebar in app.css, 40 px tall), with the window controls over it:
+		// the traffic lights centered in it on macOS.
+		TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: 40, TrafficLightPosition: &mygo.Point{X: 14, Y: 13}}
 	win := mygo.NewWindow(options)
 	a.mu.Lock()
 	a.windows[id] = win
@@ -224,7 +227,14 @@ func (a *app) menu() *mygo.Menu {
 		command("Import…", "CmdOrCtrl+Shift+I", "import"),
 		command("Import from Clipboard", "CmdOrCtrl+Alt+Shift+I", "importClipboard"),
 	}
+	// ⌃⌘S as in Finder and Xcode; elsewhere Ctrl+B, as in editors.
+	sidebarAccelerator := "Ctrl+B"
+	if runtime.GOOS == "darwin" {
+		sidebarAccelerator = "Ctrl+Cmd+S"
+	}
 	view := []*mygo.MenuItem{
+		command("Toggle Sidebar", sidebarAccelerator, "toggleSidebar"),
+		mygo.Separator(),
 		command("Environments and Variables…", "CmdOrCtrl+Alt+0", "variables"),
 		command("Show Next Tab", "CmdOrCtrl+Shift+]", "nextTab"),
 		command("Show Previous Tab", "CmdOrCtrl+Shift+[", "previousTab"),

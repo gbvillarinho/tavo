@@ -67,15 +67,11 @@ export function VariablesDialog({ collection: initial }: { collection?: string }
 
   function newEnvironment() {
     if (!collection) return;
-    askText({
-      title: "New Environment", label: "Name", initial: "", action: "Create",
-      note: `Add an environment to ${collection.name}, such as Dev, QA, or Prod.`,
-      onSubmit: async (name) => {
-        const id = await act(() => Variables.createEnvironment(collection.id, name));
-        await refresh(); // The new environment must be in the view before it is chosen.
-        if (id) setScope({ kind: "environment", environment: id });
-      },
-    });
+    void (async () => {
+      if (!queue.commitVisibleRows() || !(await queue.waitForWrites())) return;
+      openDialog({ kind: "newEnvironment", collection: collection.id,
+        onCreated: (id) => setScope({ kind: "environment", environment: id }) });
+    })();
   }
 
   async function environmentActions(id: string) {
@@ -190,6 +186,55 @@ export function VariablesDialog({ collection: initial }: { collection?: string }
       </div>
     </Dialog>
   );
+}
+
+export function NewEnvironmentDialog({ collection: collectionID, onCreated }: { collection: string; onCreated: (id: string) => void }) {
+  const collection = useStore((s) => s.view?.collections.find((c) => c.id === collectionID));
+  const [name, setName] = useState("");
+  const [source, setSource] = useState("");
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const id = useId();
+
+  async function submit() {
+    if (busy) return;
+    if (!name.trim()) return setProblem("Enter a name.");
+    setBusy(true);
+    try {
+      const created = await act(() => source
+        ? Variables.createEnvironmentFrom(collectionID, source, name.trim())
+        : Variables.createEnvironment(collectionID, name.trim()));
+      if (!created) return;
+      await refresh();
+      onCreated(created);
+      closeDialog();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Dialog title="New Environment" onSubmit={() => void submit()} onClose={() => { if (!busy) closeDialog(); }} footer={<>
+    <button type="button" className="button" disabled={busy} onClick={closeDialog}>Cancel</button>
+    <button type="submit" className="button primary" disabled={busy}>{busy ? "Creating…" : "Create"}</button>
+  </>}>
+    <div className="dialog-fields">
+      <div className="field">
+        <label className="field-label" htmlFor={`${id}-name`}>Name</label>
+        <input id={`${id}-name`} className="input" value={name} data-autofocus spellCheck={false} autoComplete="off"
+          aria-invalid={!!problem || undefined} aria-describedby={problem ? `${id}-problem` : undefined}
+          onChange={(e) => { setName(e.target.value); setProblem(""); }} />
+        {problem && <p id={`${id}-problem`} className="field-problem" role="alert">{problem}</p>}
+      </div>
+      {collection && collection.environments.length > 0 && <div className="field">
+        <label className="field-label" htmlFor={`${id}-source`}>Based on</label>
+        <select id={`${id}-source`} className="select" value={source} onChange={(e) => setSource(e.target.value)}>
+          <option value="">Empty environment</option>
+          {collection.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </select>
+        {source && <p className="field-help">Shared values are copied. Secret values and local overrides are not copied.</p>}
+      </div>}
+    </div>
+  </Dialog>;
 }
 
 function ScopeEditor({ scope, collection, filter, queue, onActions }: {
