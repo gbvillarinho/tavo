@@ -14,6 +14,7 @@ import { useEffect, useRef } from "react";
 import { System } from "../mygo";
 import { act } from "../lib/store";
 import { openDialog } from "../lib/ui";
+import { handleMenuCommand } from "../lib/commands";
 import { bodyLines, typingAids } from "../lib/editor/body";
 import { jsonHighlight } from "../lib/editor/json";
 import { type TemplateContext, openReference, referenceAt, template, templateContext } from "../lib/editor/template";
@@ -159,6 +160,8 @@ export function CodeField(props: Props) {
               return ref ? openReference(v, ref) : false;
             },
           },
+          // WebKit keeps ⌘↩ from reaching the Send menu item while a text field has focus.
+          { key: "Mod-Enter", run: () => (handleMenuCommand("send"), true) },
           ...historyKeymap,
           ...defaultKeymap,
         ]),
